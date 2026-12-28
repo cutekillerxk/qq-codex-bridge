@@ -1,27 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { Bridge } from '../src/bridge.ts';
 import { appDir, sampleDir, settingsFrom } from '../src/config.ts';
 import { type Dialogue, type Engine, type Task, VERSION } from '../src/core.ts';
 import { spoken } from '../src/private-language.ts';
 import { Store } from '../src/store.ts';
 
-const guide = readFileSync(join(appDir, 'README.md'), 'utf8').replaceAll('\r\n', '\n');
-const setup = readFileSync(join(appDir, 'docs/qq-bot-setup.md'), 'utf8').replaceAll('\r\n', '\n');
-const messages = [...guide.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m => m[1]);
+const readDoc = (name: string) => readFileSync(join(appDir, name), 'utf8').replaceAll('\r\n', '\n');
+const guide = readDoc('README.md');
+const setup = readDoc('docs/qq-bot-setup.md');
+const config = readDoc('docs/配置与排错.md');
+const dev = readDoc('docs/开发与验收.md');
+const messages = (text: string) => [...text.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m => m[1]);
+const pairing = messages(setup.split('\n## 6 绑定验证\n')[1].split('\n## ')[0]);
+const exercise = config.split('\n### 验证双向接续\n')[1].split('\n## ')[0];
 
-test('从注册到绑定的目录与排错文档指向有效的 README 小节', () => {
-  // The guide uses plain-text headings. Compare the links with their GitHub fragments.
-  const sections = new Set([...guide.matchAll(/^#{1,6} +(.+)$/gm)].map(m =>
-    m[1].trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').replaceAll(' ', '-')));
-  for (const name of ['README.md', 'docs/qq-bot-setup.md', 'docs/配置与排错.md', 'docs/开发与验收.md']) {
-    const doc = readFileSync(join(appDir, name), 'utf8');
-    const refs = [...doc.matchAll(/\]\((\.\.\/README\.md)?#([^)]+)\)/g)]
-      .filter(m => name === 'README.md' || m[1]);
+test('首页、配置教程和排错指南的站内链接指向有效小节', () => {
+  const docs = new Map([
+    ['README.md', guide], ['docs/qq-bot-setup.md', setup],
+    ['docs/配置与排错.md', config], ['docs/开发与验收.md', dev],
+  ]);
+  const sections = new Map([...docs].map(([path, text]) => [
+    path, new Set([...text.matchAll(/^#{1,6} +(.+)$/gm)].map(m =>
+      m[1].trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').replaceAll(' ', '-'))),
+  ]));
+  for (const [name, text] of docs) {
+    const refs = [...text.matchAll(/\]\(([^:#()\s]*\.md)?#([^)]+)\)/g)];
     assert.ok(refs.length, name);
-    for (const [, , id] of refs) assert.ok(sections.has(decodeURIComponent(id)), name + ' → #' + id);
+    for (const [, path, id] of refs) {
+      const target = path ? posix.join(posix.dirname(name), decodeURIComponent(path)) : name;
+      assert.ok(sections.get(target)?.has(decodeURIComponent(id)), name + ' → ' + target + '#' + id);
+    }
   }
 });
 
@@ -41,12 +52,11 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   for (const url of urls.slice(0,2)) assert.ok(setup.includes(']('+url+')'), url);
   assert.deepEqual([...web.matchAll(/'https:\/\/[^']+'/g)].map(m=>m[0].slice(1,-1)), urls);
   for (const url of urls) assert.ok(native.includes('return "'+url+'";'), url);
-  assert.deepEqual([...setup.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m=>m[1]), messages.slice(0,2));
-  for (const text of messages.slice(0,2)) assert.ok(web.includes(text), text);
+  assert.equal(pairing.length, 3);
+  for (const text of pairing.slice(0,2)) assert.ok(web.includes(text), text);
 });
 
 test('首页下载、升级和校验教程指向本版的三份附件', () => {
-  const dev = readFileSync(join(appDir, 'docs/开发与验收.md'), 'utf8');
   const repo = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/';
   const names = ['QQ-Codex-Bridge-' + VERSION + '.zip', 'QQ-Codex-Bridge-' + VERSION + '-source.zip', 'SHA256SUMS.txt'];
   const urls = new Set(names.map(name => repo + 'download/v' + VERSION + '/' + name));
@@ -59,23 +69,26 @@ test('首页下载、升级和校验教程指向本版的三份附件', () => {
   assert.deepEqual(new Set(links), urls);
 });
 
-test('日常用语表中的例句都能在本机识别', () => {
-  const rows = guide.split('\n## 日常使用\n')[1].split('\n## ')[0].match(/^\|.*\|$/gm) ?? [];
-  const examples = [...rows.join('\n').matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
-  assert.ok(examples.length >= 10);
+test('首页续聊、日常用语表和排错中的私聊例句能在本机识别', () => {
+  const daily = guide.split('\n## 日常使用\n')[1].split('\n## ')[0];
+  const rows = daily.match(/^\|.*\|$/gm) ?? [];
+  assert.ok([...rows.join('\n').matchAll(/`([^`\n]+)`/g)].length >= 10);
+  const chat = guide.split('\n## 桌面续聊\n')[1].split('\n## 升级和本机数据\n')[0];
+  const examples = [...chat.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
   for (const text of examples) assert.ok(spoken(text), text);
 });
 
 // Extract the actual copyable examples. Only transport and model responses are
 // simulated. The bridge handles pairing, persistence, routing and history.
 test('新手教程从空白绑定到只读示例，再按原文搜索、预览、切换和双向接续', async t => {
-  const [help, read, recall, opening] = messages;
+  const [help, read, recall] = pairing;
+  const [opening] = messages(exercise);
   const sample = readFileSync(join(sampleDir, '验收.txt'), 'utf8');
   assert.match(sample, /Q7-LANTERN/);
   assert.match(read, /验收\.txt/);
   assert.doesNotMatch(read + recall, /Q7-LANTERN/);
   assert.match(opening, /蓝鲸练习.*松塔47/);
-  const steps = guide.split('\n### 7.3 ')[1].split('\n## ')[0].match(/^\| (?:手机 QQ|电脑桌面端) \|.*$/gm) ?? [];
+  const steps = exercise.match(/^\| (?:手机 QQ|电脑桌面端) \|.*$/gm) ?? [];
   const examples = steps.flatMap(row => [...row.split('|')[2].matchAll(/`([^`]+)`/g)].map(m => m[1]));
   assert.equal(examples.length, 7);
   const [find, preview, switchTo, ask, desktopFollowUp, detail, result] = examples;

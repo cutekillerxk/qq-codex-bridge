@@ -11,7 +11,7 @@ const publicPaths = [
   /^(?:启动桥接|本机试聊|检查环境|配置机器人)\.cmd$/,
   /^\.github\/(?:ISSUE_TEMPLATE\/[\w-]+|PULL_REQUEST_TEMPLATE)\.md$/,
   /^docs\/(?:[^/.]+\.md|images\/(?:chats|onboarding|first-(?:codex|guide|credentials|pair|projects|desktop))\.png)$/,
-  /^docs\/images\/qq-settings\.svg$/,
+  /^docs\/images\/qq-(?:settings|codex)\.svg$/,
   /^sample-project\/验收\.txt$/,
   /^desktop\/(?:[\w-]+\.cs|app\.manifest)$/,
   /^scripts\/(?:[\w-]+\.(?:ps1|ts)|launch\.cmd)$/,
