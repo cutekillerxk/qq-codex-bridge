@@ -12,7 +12,7 @@ const root=resolve(import.meta.dirname,'..');
 const output=join(root,'local','preview');
 mkdirSync(output,{recursive:true});
 const browser=await chromium.launch({executablePath:edge,headless:true});
-const files=new Set(['app.js','icons.js','sessions.js','settings.js','app.css','index.html']);
+const files=new Set(['app.js','icons.js','sessions.js','qq-guide.js','settings.js','app.css','index.html']);
 const errors=[];
 try {
   const page=await browser.newPage({viewport:{width:1230,height:786},locale:'zh-CN',serviceWorkers:'block'});
@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.0',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.1',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -124,6 +124,7 @@ try {
             rows[2].autoResume=state.work.autoDesktop;result=info;break;
           }
           case 'connectDesktop':result='Codex 桌面端已连接。';break;
+          case 'openGuideLink':result=!window.noBrowser && ['platform','bots','guide'].includes(p.target);break;
           case 'test': result=p.name==='qq'?'QQ 凭据有效，网关可用。未发送消息。':'示例版本 · chatgpt · 示例模型 · readOnly';break;
           case 'folder': result=fresh?'D:\\我的项目\\练习':'D:\\demo\\检验';break;
           case 'desktopLink':state.work.viaDesktop=p.viaDesktop; result='接续方式已更新';break;
@@ -295,6 +296,14 @@ try {
   await page.getByText('在 QQ 里这样说',{exact:true}).waitFor();
   await page.getByText('继续上次的论文修改，先检查摘要',{exact:true}).waitFor();
   await shot('natural-chat');
+  // Both entry points must stay available after the original owner setup is complete.
+  await action('startQQGuide').click();
+  const guide=page.locator('#qqGuide'), toggleGuide=page.locator('#qqGuideToggle');
+  await guide.getByRole('heading',{name:'用自己的 QQ 登录开放平台'}).waitFor();
+  assert.equal(await page.locator('.setupGuide').count(),0);
+  await toggleGuide.click();
+  assert.equal(await guide.isHidden(),true);
+  assert.equal(await action('openGuideLink','platform').isVisible(),true);
   await nav('monitor');
   await nav('logs');await nav('help');
   await nav('chats');
@@ -315,6 +324,18 @@ try {
       await nav(key);
       const overflows=await page.locator('#reader:visible,#main,#listPane:visible,#body:visible,#pageTop:visible').evaluateAll(els=>els.filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.id));
       assert.deepEqual(overflows,[],key+' 水平溢出 '+size.width);
+      if (key==='qq') {
+        await toggleGuide.click();
+        for (let step=0;step<6;step++) {
+          await guide.locator('.guideMenu li button').nth(step).click();
+          await guide.locator('summary').click();
+          const overflow=await page.locator('#body,#qqGuide,.guideContent,.guideActions,.guideMenu').evaluateAll(
+            els=>els.filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className));
+          assert.deepEqual(overflow,[],size.width+' 配置教程 '+step);
+        }
+        if (size.width===890) await shot('compact-guide');
+        await toggleGuide.click();
+      }
       if (size.width===890 && key==='chats') await shot('compact');
     }
   }
@@ -328,6 +349,29 @@ try {
     assert.equal(await page.locator('#field-secret').count() ? await page.locator('#field-secret').inputValue() : '','');
     await locator.screenshot({path:join(output,name+'.png'),animations:'disabled'});
   };
+  await toggleGuide.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await toggleGuide.getAttribute('aria-expanded'),'true');
+  assert.equal(await guide.locator('.guideMenu li').count(),6);
+  assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='openGuideLink').length),0);
+  await page.setViewportSize({width:1230,height:910});
+  await guideShot('first-guide',page.locator('#body .panel').first());
+  await page.setViewportSize({width:1230,height:786});
+  await guide.getByRole('button',{name:'已有机器人，去找凭据'}).click();
+  await page.locator('#qqGuideTitle').filter({hasText:'同名输入框'}).waitFor();
+  await guide.locator('.guideMenu li button').first().click();
+  const stepTitle=page.locator('#qqGuideTitle');
+  const nextStep=guide.getByRole('button',{name:'下一步'});
+  const previousStep=guide.getByRole('button',{name:'上一步'});
+  for (const expected of ['用自己的 QQ','私聊机器人','同名输入框','找到聊天窗口','保存并连接','私聊里绑定']) {
+    await stepTitle.filter({hasText:expected}).waitFor();
+    if (await nextStep.count()) await nextStep.click();
+  }
+  await previousStep.click();
+  assert.equal(await guide.locator('[aria-current="step"]').innerText().then(s=>s.includes('连接工作台')),true);
+  await action('qqGuideJump').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'field-transport');
+  await toggleGuide.click();
   await nav('codex');
   assert.equal(await page.locator('#field-codexBin').inputValue(),'');
   assert.equal(await page.locator('#field-model').inputValue(),'');
@@ -347,6 +391,41 @@ try {
   assert.equal(await page.locator('[data-key=sandboxQQ]').inputValue(),'false');
   await page.locator('#field-appId').fill('12340000');
   await page.locator('#field-secret').fill('synthetic-value-never-saved');
+  // Never pass a draft to the default browser, even if a malicious target
+  // is substituted, the user changes pages, or the native host fails.
+  const linkCalls=()=>page.evaluate(()=>window.testCalls.filter(c=>c.method==='openGuideLink').map(c=>c.p));
+  const editField=await page.locator('#field-secret').elementHandle();
+  await toggleGuide.click();
+  await guide.locator('.guideMenu li button').nth(2).click();
+  await action('qqGuideJump').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'field-appId');
+  assert.equal(await editField.evaluate(el=>el===document.querySelector('#field-secret')),true);
+  assert.equal(await page.locator('#field-secret').getAttribute('value'),null);
+  assert.doesNotMatch(await page.content(),/synthetic-value-never-saved/);
+  await action('openGuideLink','platform').click();
+  await action('openGuideLink','guide').click();
+  await guide.locator('.guideMenu li button').nth(3).click();
+  await action('openGuideLink','bots').click();
+  assert.deepEqual(await linkCalls(),[{target:'platform'},{target:'guide'},{target:'bots'}]);
+  assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>['test','save','pair','task','connect'].includes(c.method)).length),0);
+  assert.equal(await page.evaluate(()=>window.testCalls.some(c=>JSON.stringify(c).includes('synthetic-value-never-saved'))),false);
+  await page.evaluate(async()=>{
+    await settingsActions.openGuideLink('https://example.org/');
+    await settingsActions.openGuideLink('constructor');
+    window.noBrowser=true;
+  });
+  assert.equal((await linkCalls()).length,3);
+  await action('openGuideLink','platform').click();
+  const fallback=page.getByRole('textbox',{name:'QQ 开放平台网址'});
+  assert.equal(await fallback.inputValue(),'https://q.qq.com/#/apps');
+  assert.equal(await fallback.isEditable(),false);
+  await action('okDialog').click();
+  await nav('help');
+  await action('startQQGuide').click();
+  await toggleGuide.click();
+  assert.equal(await page.locator('#field-appId').inputValue(),'12340000');
+  assert.equal(await page.locator('#field-secret').inputValue(),'synthetic-value-never-saved');
+  assert.equal(await action('save').isEnabled(),true);
   await action('test','qq').click();
   await page.getByText('QQ 凭据有效，网关可用。未发送消息。').waitFor();
   await action('okDialog').click();
@@ -359,7 +438,14 @@ try {
   await nav('monitor');await nav('qq');
   assert.equal(await page.locator('.pairCode').innerText(),'/绑定 DEMO00000000');
   await guideShot('first-pair',page.locator('.panel').filter({has:page.locator('#pairBox')}));
+  await toggleGuide.click();
+  await guide.locator('.guideMenu li button').last().click();
+  await action('qqGuideJump').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'pairBox');
   await page.evaluate(()=>window.completePairing());
+  await page.locator('#pairBox').getByText('已绑定主人').waitFor();
+  assert.match(await stepTitle.innerText(),/私聊里绑定/);
+  await toggleGuide.click();
   await activeStep.filter({hasText:'选择会话范围'}).waitFor();
   assert.equal(await page.locator('.pairCode').count(),0);
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
@@ -391,5 +477,5 @@ try {
     c.p.draft.localHistory && c.p.draft.sandbox==='read-only' && c.p.draft.projects[1]?.name==='练习').length),2);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='task').length),0);
   assert.deepEqual(errors,[]);
-  console.log('工作台离线交互通过 · 7 个页面 · 4 种窗口大小 · 首次配置/预览/收藏/切换/续聊/长结果/权限');
+  console.log('工作台离线交互通过 · 7 个页面 · 4 种窗口大小 · 六步教程/外链/首次配置/预览/收藏/切换/续聊/长结果/权限');
 } finally { await browser.close(); }

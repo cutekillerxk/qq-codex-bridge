@@ -1,6 +1,6 @@
 {
   "name": "qq-codex-bridge",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "private": true,
   "license": "MIT",
   "description": "通过 QQ 私聊查看、切换并接续本机 Codex 会话",
@@ -28,7 +28,7 @@
     "package": "powershell.exe -NoProfile -NonInteractive -File scripts/package.ps1",
     "check:package": "powershell.exe -NoProfile -NonInteractive -File scripts/check-package.ps1",
     "build:desktop": "powershell.exe -NoProfile -NonInteractive -File scripts/build-desktop.ps1",
-    "check:ui": "node --check web/icons.js && node --check web/app.js && node --check web/sessions.js && node --check web/settings.js",
+    "check:ui": "node --check web/icons.js && node --check web/app.js && node --check web/sessions.js && node --check web/qq-guide.js && node --check web/settings.js",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "verify": "npm run check:license && npm run check && npm run check:ui && npm test"

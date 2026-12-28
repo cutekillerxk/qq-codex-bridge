@@ -2,13 +2,15 @@
 
 在手机 QQ 里私聊自己的机器人，查看这台电脑上的 Codex 历史会话、切换话题、继续工作。
 
-**[从零创建 QQ 机器人](#1-注册-qq-开放平台)** · [下载 Windows x64 便携版 2.4.0](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.0/QQ-Codex-Bridge-2.4.0.zip) · [机器人不回复](#qq-不回消息) · [MIT 许可证](LICENSE)
+**[QQ 机器人六步图文教程](docs/qq-bot-setup.md)** · [QQ 开放平台](https://q.qq.com/#/apps) · [下载 Windows x64 便携版 2.4.1](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1.zip) · [机器人不回复](#qq-不回消息) · [MIT 许可证](LICENSE)
 
 ## 从哪里开始
 
 这份教程假设你**已经在 Windows 电脑上使用 Codex**，工作台可以调用本机的 Codex CLI。接下来只需要电脑浏览器和手机 QQ，全程可以在图形界面操作。
 
 第一次接触 QQ 开放平台，从第 1 步开始。用平时的 QQ 扫码注册，创建一个专门和你聊天的机器人。无需申请第二个个人 QQ 号、建群或租服务器。
+
+**想跟着应用一步一步做？** [下载并打开工作台](#下载并打开工作台)，点 **QQ 机器人 → 配置教程**，再点旁边的 **QQ 开放平台**。教程就在凭据输入框上方，可以边看边填。手机看文档时，打开与应用步骤一一对应的[六步图解](docs/qq-bot-setup.md)。下面的详细说明也可以直接照着做。
 
 | 你现在的情况 | 从这里开始 |
 | --- | --- |
@@ -140,10 +142,21 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 
 ### 下载并打开工作台
 
-1. 在**电脑**上点 [下载 QQ-Codex-Bridge-2.4.0.zip](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.0/QQ-Codex-Bridge-2.4.0.zip)，文件约 34 MB。也可以在 [版本页面](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.0) 展开 **Assets**，选这个同名文件。
+1. 在**电脑**上点 [下载 QQ-Codex-Bridge-2.4.1.zip](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1.zip)，文件约 34 MB。也可以在 [版本页面](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.1) 展开 **Assets**，选这个同名文件。
 2. 打开浏览器的下载记录，点文件旁的文件夹图标。右键 ZIP → **全部提取**（部分解压软件显示「解压到」），选一个以后会保留的文件夹。比如「文档」里的 `QQ工具`。
 3. 打开解压后的 `QQ-Codex-Bridge` 文件夹，双击 **QQ Codex.exe**。如果 Windows 隐藏扩展名，请选名为 **QQ Codex**、类型为「应用程序」的文件。
 4. 在左侧打开 **QQ 机器人** 页。找到 AppID 和 AppSecret 两个输入框。若你是从[第 3.1 节](#31-找到-appid-和-appsecret)跳过来的，现在可以粘贴凭据，保留窗口，再回到[接收方式](#32-接收方式选-websocket)继续检查。
+
+从 v2.4.1 起，点「QQ 连接」右上角 **配置教程**，或点 **使用指南 → 打开配置教程**，随时都能回看。点「已有机器人，去找凭据」可以跳步。切换步骤不会清空输入，退出工作台前需要保存。教程可离线阅读，注册、连接和打开外链需要网络。
+
+<details>
+<summary>看看应用内教程和 QQ 开放平台按钮在哪里</summary>
+
+![展开的配置教程。左侧可切换六个步骤，右上角可打开 QQ 开放平台](docs/images/first-guide.png)
+
+点击带箭头的外链会在默认浏览器打开相应网页。若浏览器没有打开，也可手动进入 [QQ 开放平台](https://q.qq.com/#/apps) 或 [机器人管理](https://q.qq.com/#/app/bot)。
+
+</details>
 
 <details>
 <summary>找不到 EXE 或想创建桌面快捷方式</summary>
@@ -155,7 +168,7 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 <details>
 <summary>Windows 提示未知发布者、缺少组件或双击后没有窗口</summary>
 
-- 此版本没有发布者数字签名。请确认来源为 `github.com/cutekillerxk/qq-codex-bridge`，按[校验步骤](docs/开发与验收.md#校验下载)将 ZIP 与同版 [SHA256SUMS.txt](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.0/SHA256SUMS.txt) 对照。摘要不符就停止使用。请勿为运行程序关闭安全防护或绕过单位策略。
+- 此版本没有发布者数字签名。请确认来源为 `github.com/cutekillerxk/qq-codex-bridge`，按[校验步骤](docs/开发与验收.md#校验下载)将 ZIP 与同版 [SHA256SUMS.txt](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/SHA256SUMS.txt) 对照。摘要不符就停止使用。请勿为运行程序关闭安全防护或绕过单位策略。
 - 缺少 WebView2 时，在[微软 WebView2 下载页](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)找到 **Evergreen Bootstrapper**，按提示安装运行时，装好后重新打开工作台。
 - 提示找不到 DLL 或 `runtime` 时完整解压一次。已经启动过时，先点任务栏右下角的 **∧**，双击 QQ Codex 托盘图标恢复窗口。
 
@@ -368,7 +381,7 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 
 ## 开发和更多资料
 
-希望自己改代码时，可下载 [v2.4.0 源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.0/QQ-Codex-Bridge-2.4.0-source.zip)或克隆仓库，按[从源码运行](docs/开发与验收.md#从源码运行)操作。
+希望自己改代码时，可下载 [v2.4.1 源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1-source.zip)或克隆仓库，按[从源码运行](docs/开发与验收.md#从源码运行)操作。
 
 [配置、兼容指令与排错](docs/配置与排错.md) · [开发与验收](docs/开发与验收.md) · [架构与限制](docs/架构复盘.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [回到新手导航](#从哪里开始)
 

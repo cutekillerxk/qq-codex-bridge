@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("QQ Codex")]
 [assembly: AssemblyProduct("QQ Codex")]
 [assembly: AssemblyDescription("QQ 与本机 Codex 的个人会话工作台")]
-[assembly: AssemblyVersion("2.4.0.0")]
-[assembly: AssemblyFileVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.4.1.0")]
+[assembly: AssemblyFileVersion("2.4.1.0")]
 
 internal static class Program {
     [STAThread]
@@ -262,6 +262,28 @@ internal sealed class BridgeWindow : Form {
     private static bool Flag(Dictionary<string,object> obj, string key) {
         return obj != null && obj.ContainsKey(key) && obj[key] is bool && (bool)obj[key];
     }
+    // The UI may select a destination, never supply a URL, command or arguments.
+    private static string GuideDestination(Dictionary<string,object> parameters) {
+        object target;
+        if (parameters == null || parameters.Count != 1 || !parameters.TryGetValue("target", out target)) return null;
+        switch (target as string) {
+            case "platform": return "https://q.qq.com/#/apps";
+            case "bots": return "https://q.qq.com/#/app/bot";
+            case "guide": return "https://github.com/cutekillerxk/qq-codex-bridge/blob/main/docs/qq-bot-setup.md";
+            default: return null;
+        }
+    }
+    private static bool OpenGuideLink(Dictionary<string,object> parameters) {
+        var address = GuideDestination(parameters);
+        if (address == null) return false;
+        try {
+            // A running default browser can accept the URL without returning a process.
+            using (Process browser = Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })) {}
+            return true;
+        } catch (System.ComponentModel.Win32Exception) { return false; }
+          catch (InvalidOperationException) { return false; }
+          catch (System.Security.SecurityException) { return false; }
+    }
     private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
         if (closing || e.Source != Page) return;
         try {
@@ -281,6 +303,10 @@ internal sealed class BridgeWindow : Form {
                 return;
             }
             if (method == "quit" || method == "restart") { RequestExit(method=="restart"); return; }
+            if (method == "openGuideLink") {
+                Post(json.Serialize(new { id=id, ok=true, result=OpenGuideLink(p) }));
+                return;
+            }
             if (method == "folder" || method == "binary") {
                 string result = null;
                 string current = p != null && p.ContainsKey("path") ? p["path"] as string : null;

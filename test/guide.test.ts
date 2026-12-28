@@ -9,19 +9,40 @@ import { spoken } from '../src/private-language.ts';
 import { Store } from '../src/store.ts';
 
 const guide = readFileSync(join(appDir, 'README.md'), 'utf8').replaceAll('\r\n', '\n');
+const setup = readFileSync(join(appDir, 'docs/qq-bot-setup.md'), 'utf8').replaceAll('\r\n', '\n');
 const messages = [...guide.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m => m[1]);
 
 test('从注册到绑定的目录与排错文档指向有效的 README 小节', () => {
   // The guide uses plain-text headings. Compare the links with their GitHub fragments.
   const sections = new Set([...guide.matchAll(/^#{1,6} +(.+)$/gm)].map(m =>
     m[1].trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').replaceAll(' ', '-')));
-  for (const name of ['README.md', 'docs/配置与排错.md', 'docs/开发与验收.md']) {
+  for (const name of ['README.md', 'docs/qq-bot-setup.md', 'docs/配置与排错.md', 'docs/开发与验收.md']) {
     const doc = readFileSync(join(appDir, name), 'utf8');
     const refs = [...doc.matchAll(/\]\((\.\.\/README\.md)?#([^)]+)\)/g)]
       .filter(m => name === 'README.md' || m[1]);
     assert.ok(refs.length, name);
     for (const [, , id] of refs) assert.ok(sections.has(decodeURIComponent(id)), name + ' → #' + id);
   }
+});
+
+test('六步教程与工作台的步骤、官网入口和已验收的私聊示例保持一致', () => {
+  const web = readFileSync(join(appDir, 'web/qq-guide.js'), 'utf8');
+  const native = readFileSync(join(appDir, 'desktop/Window.cs'), 'utf8');
+  const headings = [...setup.matchAll(/^## (\d) (\S+)$/gm)].map(m => m[1] + '-' + m[2]);
+  assert.equal(headings.length, 6);
+  assert.deepEqual(headings, [...web.matchAll(/name:'([^']+)', where:/g)].map((m,i) => (i+1)+'-'+m[1]));
+  for (const id of headings) assert.ok(setup.includes('](#'+id+')'), id);
+  assert.ok(guide.includes('](docs/qq-bot-setup.md)'));
+  const urls = [
+    'https://q.qq.com/#/apps',
+    'https://q.qq.com/#/app/bot',
+    'https://github.com/cutekillerxk/qq-codex-bridge/blob/main/docs/qq-bot-setup.md',
+  ];
+  for (const url of urls.slice(0,2)) assert.ok(setup.includes(']('+url+')'), url);
+  assert.deepEqual([...web.matchAll(/'https:\/\/[^']+'/g)].map(m=>m[0].slice(1,-1)), urls);
+  for (const url of urls) assert.ok(native.includes('return "'+url+'";'), url);
+  assert.deepEqual([...setup.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m=>m[1]), messages.slice(0,2));
+  for (const text of messages.slice(0,2)) assert.ok(web.includes(text), text);
 });
 
 test('首页直达同版本便携包，日常用语表中的例句都能在本机识别', () => {

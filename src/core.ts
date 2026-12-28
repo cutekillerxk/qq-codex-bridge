@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-export const VERSION = '2.4.0';
+export const VERSION = '2.4.1';
 
 export type Sandbox = 'read-only' | 'workspace-write';
 export type Settings = {

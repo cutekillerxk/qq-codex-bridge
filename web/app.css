@@ -175,6 +175,45 @@ code,pre { font-family:Consolas,"Cascadia Mono","Microsoft YaHei UI",monospace; 
 .setupGuide li[aria-current]>span { background:var(--blue); color:white }
 .setupGuide li.done>span { color:#097457; background:#d7f2e8 }
 .setupGuide .line { line-height:1.7 }
+/* The detailed tutorial replaces the short progress strip while open. */
+#body:has(#qqGuideToggle[aria-expanded="true"]) #setupGuide { display:none }
+#qqGuideToggle { color:var(--deep); border-color:#d9e3f9; background:#f5f8ff }
+#qqGuideToggle:hover,#qqGuideToggle[aria-expanded="true"] { background:#e9f0ff; border-color:#c4d5ff }
+#qqGuide ~ .row { margin-top:14px }
+.guideLink { color:var(--deep) }
+.guideURL { margin-top:14px }
+#qqGuide { display:grid; grid-template-columns:151px minmax(0,1fr); border:1px solid #dce5f7; border-radius:11px; margin-bottom:20px; font-size:13px }
+.guideMenu { padding:12px; border-right:1px solid #e1e8f8; background:#f6f9ff; border-radius:10px 0 0 10px; display:flex; flex-direction:column; gap:12px }
+.guideMenu ol { padding:0; margin:0; list-style:none; display:grid; gap:4px }
+.guideMenu li button { width:100%; padding:7px 9px; color:#485975; border:0; background:transparent; justify-content:flex-start; gap:9px }
+.guideMenu li button:hover { background:#e9effe }
+.guideMenu li button[aria-current] { background:#e1ebff; color:var(--deep); font-weight:600 }
+.guideMenu li span { display:grid; place-items:center; background:#e6ecf7; border-radius:50%; width:21px; height:21px; font-size:12px }
+.guideMenu li [aria-current] span { background:var(--blue); color:#fff }
+.guideMenu .guideLink { margin-top:auto; align-self:center; padding:4px }
+.guideContent { padding:18px 20px; line-height:1.7; display:flex; flex-direction:column; overflow-wrap:anywhere }
+#qqGuideTitle { flex:1; font-size:15px; min-width:11em }
+#qqGuideTitle:focus { outline:none }
+.guideContent ol { padding-left:1.45em; margin:11px 0 0; color:#40516b }
+.guideContent li::marker { color:var(--blue); font-weight:600 }
+.guideContent li+li { margin-top:6px }
+.guideContent b { color:var(--ink) }
+#qqGuide details { padding-top:10px; margin:10px 0 12px }
+#qqGuide details p { color:#536480 }
+.guideActions { margin-top:auto }
+.guideActions [data-action="qqGuideStep"].primary { flex-direction:row-reverse }
+#pairBox:focus-visible { outline:2px solid #88abff; outline-offset:5px; border-radius:5px }
+.sectionTitle:has(#qqGuideToggle) { scroll-margin-block-start:18px; flex-wrap:wrap }
+@media(max-width:1000px) {
+  #qqGuide { grid-template-columns:136px minmax(0,1fr) }
+  .guideMenu { padding:9px }
+  .guideContent { padding:15px }
+}
+@media(max-width:760px) {
+  #qqGuide { grid-template-columns:1fr }
+  .guideMenu { border-radius:10px 10px 0 0; border-width:0 0 1px; gap:5px }
+  .guideMenu ol { grid-template-columns:repeat(auto-fit,minmax(115px,1fr)) }
+}
 .panel { padding:21px 23px; border:1px solid var(--line); border-radius:14px; background:white; margin-bottom:17px; box-shadow:0 2px 4px #1e345103 }
 .sectionTitle { margin-bottom:17px; gap:9px }
 .sectionTitle>svg { color:#4a6ce1 }

@@ -30,12 +30,12 @@ try {
     foreach ($name in @('QQ Codex.exe','WebView2Loader.dll','Microsoft.Web.WebView2.WinForms.dll',
                          'Microsoft.Web.WebView2.Core.dll','src/desktop.ts','src/desktop-config.ts',
                          'src/sessions.ts','src/history.ts','src/private-language.ts','src/desktop-link.ts','web/index.html','web/app.js','web/app.css',
-                         'web/settings.js','web/sessions.js','web/icons.js','runtime/node.exe','runtime/LICENSE.txt',
+                         'web/settings.js','web/sessions.js','web/icons.js','web/qq-guide.js','runtime/node.exe','runtime/LICENSE.txt',
                          'node_modules/@tencent-connect/qqbot-nodejs/dist/index.js','node_modules/ws/index.js',
                          'node_modules/@tencent-connect/qqbot-nodejs/LICENSE','node_modules/ws/LICENSE',
                          'desktop/WebView2-LICENSE.txt','desktop/WebView2-NOTICE.txt','THIRD_PARTY_NOTICES.md',
                          'LICENSE','package.json','package-lock.json','README.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','docs/images/chats.png',
-                         'docs/images/qq-settings.svg','docs/images/first-pair.png','docs/images/first-projects.png','docs/images/first-desktop.png',
+                         'docs/qq-bot-setup.md','docs/images/first-guide.png','docs/images/qq-settings.svg','docs/images/first-pair.png','docs/images/first-projects.png','docs/images/first-desktop.png',
                          'docs/images/onboarding.png','src/bridge.ts','src/qq.ts','src/work.ts','src/store.ts','src/rpc.ts')) {
         if (-not $names.Contains($name)) { throw "Missing portable component: $name" }
     }
@@ -65,6 +65,29 @@ try {
             if ((Get-ReleaseFileHash $dest) -ne (Get-ReleaseFileHash (Join-Path $root $name))) { throw 'Extracted bytes differ' }
         }
     } finally { $zip.Dispose() }
+    # Exercise the actual compiled destination selector without opening a browser.
+    # Load from bytes so the temporary executable can be removed after the probe.
+    $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $portable 'QQ Codex.exe')))
+    $selector = $assembly.GetType('BridgeWindow',$true).GetMethod('GuideDestination', [Reflection.BindingFlags]'Static,NonPublic')
+    if (-not $selector) { throw 'Missing guide destination allowlist' }
+    $targets = @{
+        platform = 'https://q.qq.com/#/apps'
+        bots = 'https://q.qq.com/#/app/bot'
+        guide = 'https://github.com/cutekillerxk/qq-codex-bridge/blob/main/docs/qq-bot-setup.md'
+    }
+    $params = [Collections.Generic.Dictionary[string,object]]::new()
+    foreach ($key in $targets.Keys) {
+        $params['target'] = $key
+        if ($selector.Invoke($null,(,$params)) -cne $targets[$key]) { throw "Wrong browser destination for $key" }
+    }
+    foreach ($bad in @('','platform ','PLATFORM','https://q.qq.com/#/apps','https://example.org/','file:///example','constructor',77,$null)) {
+        $params['target'] = $bad
+        if ($null -ne $selector.Invoke($null,(,$params))) { throw 'Unexpected guide link accepted' }
+    }
+    $params['target'] = 'platform'
+    $params['url'] = 'https://example.org/'
+    if ($null -ne $selector.Invoke($null,(,$params))) { throw 'Unexpected extra parameter accepted' }
+    Write-Output 'Compiled guide links OK: 3 fixed HTTPS destinations'
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $portable 'runtime\node.exe'
     $psi.WorkingDirectory = $portable

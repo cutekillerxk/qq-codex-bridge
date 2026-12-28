@@ -45,7 +45,7 @@ function setupGuide() {
   const credentials=!!(config.appId && config.hasSecret && !state.invalid);
   const step=!credentials?0:!state.bound?1:2;
   const steps=['连接机器人','绑定自己的 QQ','选择会话范围'];
-  const tip=step===0?'填好 AppID 和 AppSecret，测试凭据后点击右上角“保存更改”。请勿把密钥发到 QQ。'
+  const tip=step===0?'还没有机器人？点下方「配置教程」从注册开始。已有凭据就填好两项，测试后点「保存更改」。'
     :step===1?state.connected?'在下方找到一次性配对指令，只发到自己机器人的私聊里。':'点击下方“连接 QQ”，再在私聊里绑定机器人。'
     :'已绑定。想接着电脑上的对话聊，可以开启会话历史，选择范围并保存。需要桌面原权限时，再到 Codex 开启自动连接。';
   const jump=step===2?button('nav','项目与权限','folder','link','projects'):'';
@@ -60,7 +60,7 @@ function connectionLabel() {
 }
 function qqSettings() {
   const web = draft.transport==='webhook';
-  return '<div id="setupGuide" aria-live="polite">'+setupGuide()+'</div>'+panel('QQ 连接','robot',`<div class="formGrid">
+  return '<div id="setupGuide" aria-live="polite">'+setupGuide()+'</div>'+panel('QQ 连接','robot',`${qqTutorial.body()}<div class="formGrid">
     ${inputField('appId','AppID',{hint:'机器人数字 ID',help:'在 QQ 开放平台的开发设置中获取。'})}
     ${secretField('secret','AppSecret')}
     ${selectField('transport','接收方式',{websocket:'WebSocket 长连接',webhook:'Webhook 回调'})}
@@ -68,8 +68,8 @@ function qqSettings() {
     ${web?toggleField('sandboxQQ','使用旧版沙箱','仅供仍有旧版沙箱的机器人。'):''}
     </div>${web?note('请将公网 HTTPS 回调转发至 http://127.0.0.1:'+draft.webhookPort+info.webhookPath):''}
     <div class="row">${button('test','测试 QQ 凭据','shield','','qq')}<span class="fine">只验证凭据，不发消息。</span></div>
-    <div class="bar" id="connection"></div>`)
-    +panel('私聊绑定','lock','<div id="pairBox">'+makePairBox()+'</div>')
+    <div class="bar" id="connection"></div>`,qqTutorial.controls())
+    +panel('私聊绑定','lock','<div id="pairBox" tabindex="-1">'+makePairBox()+'</div>')
     +panel('桌面运行','tune',
       toggleField('autoConnect','打开应用时自动连接','启动 QQ Codex 后自动接收机器人消息。')
       +toggleField('minimizeToTray','关闭窗口时收至托盘','点右上角关闭后继续运行。右键托盘图标可退出。')
@@ -139,7 +139,7 @@ function logPage() {
 }
 function helpPage() {
   const rows=list=>list.map(([cmd,text])=>`<div class="helpRow"><code>${esc(cmd)}</code><span>${esc(text)}</span></div>`).join('');
-  return panel('在 QQ 里这样说','chat',rows([
+  return qqTutorial.help()+panel('在 QQ 里这样说','chat',rows([
     ['查看历史会话','按最近更新时间列出会话。说“下一页”可以翻页。'],
     ['看看昨天的会话','按本机日期筛选。也能说“本周的会话”“找昨天的论文会话”。'],
     ['查看示例项目的会话','把“示例”换成工作台中的项目名，只看这个项目的会话。'],
@@ -247,6 +247,7 @@ async function saveAll() {
   nav(); net(); toast('设置已保存并应用');
 }
 const settingsActions = {
+  ...qqTutorial.actions,
   connectDesktop:async()=>{try {toast(await rpc('connectDesktop'));}finally{await sync();}},
   save:saveAll,
   undo:()=>{ draft=structuredClone(config); dirty=false; host(); drawPage(); toast('已撤销所有未保存的设置'); },
