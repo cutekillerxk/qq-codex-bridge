@@ -5,16 +5,19 @@ Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 . (Join-Path $PSScriptRoot 'release-hash.ps1')
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+& node.exe (Join-Path $PSScriptRoot 'check-license.ts')
+if ($LASTEXITCODE -ne 0) { throw 'Project license check failed' }
 $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected version' }
 $file = Join-Path $root "dist\QQ-Codex-Bridge-$version.zip"
-$expected = (Get-Content -LiteralPath ($file + '.sha256') -Raw).Split(' ')[0]
-if ((Get-ReleaseFileHash $file) -ne $expected) { throw 'Release checksum mismatch' }
+$expected = (Get-Content -LiteralPath ($file + '.sha256') -Raw -Encoding UTF8).TrimEnd()
+$actual = (Get-ReleaseFileHash $file).ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($file)
+if ($actual -cne $expected) { throw 'Release checksum or archive name mismatch' }
 $zip = [IO.Compression.ZipFile]::OpenRead($file)
 $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 try {
     foreach ($entry in $zip.Entries) {
-        if ($entry.FullName -notmatch '^QQ-Codex-Bridge/(.+)$') { throw 'Archive entry before root' }
+        if ($entry.FullName -cnotmatch '^QQ-Codex-Bridge/(.+)$') { throw 'Archive entry before root' }
         $name = $Matches[1]
         if ($name -match '(^/|\\|:|//|(^|/)\.{1,2}(/|$)|(^|/)\.|[. ](/|$)|^src/(games/|host\.ts$)|\.(secret|key|pem|p12|pfx|har|dmp|db)$|\.sqlite|\.env|\.log$|\.cmd$|settings\.json|/auth\.|^local/|^dist/|^test/|^scripts/|\.bak-|\.dpapi)' -or
             -not $names.Add($name)) { throw "Unexpected archive file: $name" }
@@ -31,13 +34,11 @@ try {
                          'node_modules/@tencent-connect/qqbot-nodejs/dist/index.js','node_modules/ws/index.js',
                          'node_modules/@tencent-connect/qqbot-nodejs/LICENSE','node_modules/ws/LICENSE',
                          'desktop/WebView2-LICENSE.txt','desktop/WebView2-NOTICE.txt','THIRD_PARTY_NOTICES.md',
-                         'README.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','docs/images/chats.png',
+                         'LICENSE','package.json','package-lock.json','README.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','docs/images/chats.png',
                          'docs/images/onboarding.png','src/bridge.ts','src/qq.ts','src/work.ts','src/store.ts','src/rpc.ts')) {
         if (-not $names.Contains($name)) { throw "Missing portable component: $name" }
     }
-    if ((Test-Path -LiteralPath (Join-Path $root 'LICENSE') -PathType Leaf) -and -not $names.Contains('LICENSE')) {
-        throw 'Project license missing from release'
-    }
+    if (-not $zip.GetEntry('QQ-Codex-Bridge/LICENSE')) { throw 'Project license missing from release root' }
 } finally { $zip.Dispose() }
 Write-Output ("Verified archive entries and checksum: " + $names.Count)
 

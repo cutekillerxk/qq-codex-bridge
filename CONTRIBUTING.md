@@ -7,7 +7,7 @@
 1. 准备 Node.js 24.12 或更高版本和 Git。Windows 桌面版还需要 .NET Framework 编译器、WebView2 Runtime、本机 Edge 或 Chrome。
 2. 在项目根目录执行 `npm.cmd ci --ignore-scripts`。用 `npm.cmd run verify` 做类型、语法和离线测试。修改页面时再运行 `npm.cmd run test:ui`。
 3. 首先用合成数据写出复现用例。默认测试不得依赖个人 QQ、真实会话、私人目录或外部模型。需要本机 Codex 的主动验收见[开发与验收](docs/开发与验收.md)。
-4. 修改发布流程时从干净源文件重新构建，执行 `npm.cmd run package` 和 `npm.cmd run check:package`。出包后核对第三方许可、版本、校验值和说明文档。
+4. 用 `npm.cmd run check:source` 检查工作区，暂存后用 `npm.cmd run check:source -- --staged` 复核将提交的内容。修改发布流程时，在提交后执行[本地发行验收](docs/开发与验收.md#准备公开发布)。
 
 ## 提交前
 
@@ -17,4 +17,6 @@
 - 不提交个人设置、密钥、配对码、数据库、真实聊天、录屏、运行日志、二进制构建产物或本地依赖。示例截图仅用隔离测试数据生成。
 - 安全问题请遵循[安全说明](SECURITY.md)。未经权利人确认的第三方材料请勿纳入项目。
 
-项目尚未公开，主项目许可证待定。公开接受外部贡献前，维护者应明确许可和贡献条款。
+## 贡献许可
+
+提交修改前请确认你有权按项目的 [MIT 许可证](LICENSE) 提供贡献。引用第三方材料时，请在拉取请求中说明来源、授权和保留的声明，并按需更新[第三方声明](THIRD_PARTY_NOTICES.md)。请勿提交无权公开的代码、对话或素材。

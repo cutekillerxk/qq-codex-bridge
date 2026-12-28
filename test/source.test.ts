@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {privateMarker,sourcePathOK} from '../scripts/check-source.ts';
 
 test('发布清单仅允许源码、文档和指定的示例图，不包含配置和本地会话',()=>{
-  for (const name of ['.gitignore','docs/配置与排错.md','docs/images/chats.png','src/qq.ts','settings.example.json',
+  for (const name of ['LICENSE','.gitignore','docs/配置与排错.md','docs/images/chats.png','src/qq.ts','settings.example.json',
     'package-lock.json','test/fixtures/qq.ts','scripts/check-source.ts']) assert.ok(sourcePathOK(name),name);
   for (const name of ['../src/qq.ts','settings.json','src/../settings.json','src/host.ts','src/games/table.ts',
     'docs/images/my-qq.png','auth.json','src/demo.local.ts','local/key.pem','state.sqlite','secret.dpapi',
@@ -12,10 +12,13 @@ test('发布清单仅允许源码、文档和指定的示例图，不包含配�
 
 test('源码检查对疑似隐私仅报告类型，不能把凭据原文输出到日志',()=>{
   const dummy='x'.repeat(40);
-  for (const text of ['sk-'+dummy,'APP_SECRET="'+dummy+'"','/绑定 '+'F'.repeat(12),
+  for (const text of ['sk-'+dummy,'APP_SECRET="'+dummy+'"','APP_SECRET='+dummy,'/绑定 '+'F'.repeat(12),
+    'https:'+'//user:'+dummy+'@example.com/file','Authorization: QQBot '+dummy,
     '-----BEGIN '+'PRIVATE KEY-----','C:'+'\\Users'+'\\person\\project','codex://threads/'+'a'.repeat(36)]) {
     const kind=privateMarker(text);
     assert.ok(kind&&!kind.includes(dummy));
   }
   assert.equal(privateMarker('AppSecret 仅在本机配置。/绑定 配对码'),undefined);
+  assert.equal(privateMarker('https://test:dummy-pass@example.com/file'),undefined);
+  assert.ok(privateMarker('https://test:dummy-pass@example.com/file'+'123'));
 });

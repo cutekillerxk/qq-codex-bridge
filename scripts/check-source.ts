@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { checkLicense } from './check-license.ts';
 
 const root = resolve(import.meta.dirname,'..');
 const publicPaths = [
@@ -25,7 +26,10 @@ const checks: [string, RegExp][] = [
   ['本机用户目录', /[a-z]:[\\/]+Users[\\/]+[^\s\\/]+[\\/]/i],
   ['访问令牌', /\b(?:sk-(?:proj-)?|gh[pousr]_|github_pat_|xox[bpar]-)[\w-]{30,}/i],
   ['私钥', /-----BEGIN (?:RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY-----/],
-  ['凭据或本机密钥库', /["']?(?:QQBOT_APP_SECRET|APP_?SECRET|OPENAI_API_KEY|vault|access_?token)["']?\s*[:=]\s*["'][\w=+\/.-]{24,}["']/i],
+  ['凭据或本机密钥库', /["']?(?:QQBOT_APP_SECRET|APP_?SECRET|OPENAI_API_KEY|vault|access_?token)["']?\s*[:=]\s*["']?[\w=+\/.-]{24,}/i],
+  ['授权请求头', /\bAuthorization\s*[:=]\s*["']?(?:Bearer|QQBot)\s+[\w./+=-]{20,}/i],
+  // One documented redaction fixture also exists in the initial local commit.
+  ['含口令的网址', /\bhttps?:\/\/(?!test:dummy-pass@example\.com\/file(?:['"\s]|$))[^/\s:@]+:[^/\s@]+@/i],
   ['配对码', /\/绑定\s+[a-f0-9]{12}\b/i],
   ['本机对话链接', /codex:\/\/(?:threads?|local)\/[a-f0-9-]{32,}/i],
 ];
@@ -37,7 +41,7 @@ function git(...args:string[]) {
 }
 // One batch reads the index, including binary PNGs, without substituting a
 // possibly different working copy or spawning a process for each file.
-function indexFiles() {
+export function indexFiles() {
   const entries=git('ls-files','-z','--stage').split('\0').filter(Boolean).map(line=>{
     const match=/^100(?:644|755) ([a-f0-9]{40,64}) 0\t([^\r\n]+)$/.exec(line);
     if (!match || !sourcePathOK(match[2])) throw Error('暂存区包含未解决的合并、链接或未认可路径，请检查 '+JSON.stringify(line.split('\t').at(-1)));
@@ -60,9 +64,8 @@ function indexFiles() {
   if (pos!==data.length) throw Error('暂存区数据长度不一致');
   return files;
 }
-function check() {
+export function checkSource(fromIndex=false) {
   if (git('rev-parse','--show-prefix').trim()) throw Error('请在独立的项目仓库中运行。');
-  const fromIndex=process.argv.includes('--staged');
   const index=fromIndex ? indexFiles() : undefined;
   const names=new Set(index?.keys()??git('ls-files','-z','--cached','--others','--exclude-standard').split('\0').filter(Boolean));
   const contents=new Map<string,string>();
@@ -90,8 +93,9 @@ function check() {
     if (marker) errors.push(name+' 包含疑似'+marker+'，请人工复核');
     contents.set(name,text);
   }
-  for(const name of ['README.md','SECURITY.md','CONTRIBUTING.md','THIRD_PARTY_NOTICES.md','package-lock.json',
-    'src/work.ts','src/desktop.ts','src/private-language.ts','scripts/check-package.ps1','test/ui.integration.mjs']) {
+  for(const name of ['LICENSE','README.md','SECURITY.md','CONTRIBUTING.md','THIRD_PARTY_NOTICES.md','package-lock.json',
+    'src/work.ts','src/desktop.ts','src/private-language.ts','scripts/check-package.ps1','scripts/check-license.ts',
+    'scripts/release.ts','scripts/check-history.ts','test/ui.integration.mjs']) {
     if(!names.has(name)) errors.push('缺少 '+name);
   }
   for(const [name,text] of contents) {
@@ -104,6 +108,7 @@ function check() {
     }
   }
   const pkg=JSON.parse(contents.get('package.json')||'{}');
+  checkLicense(name=>contents.get(name));
   const lock=JSON.parse(contents.get('package-lock.json')||'{}');
   const v=pkg.version;
   if (!/^\d+\.\d+\.\d+$/.test(v)||v!==lock.version||v!==lock.packages?.['']?.version||
@@ -115,9 +120,8 @@ function check() {
   }
   if (errors.length) throw Error(errors.join('\n'));
   console.log('本地源码检查通过 · '+names.size+' 项 · v'+v+(fromIndex?' · 暂存区':' · 工作区'));
-  if (!names.has('LICENSE')) console.log('发布前待确认项目许可证，当前仅供本地预览。');
 }
 if (import.meta.main) {
-  try { check(); }
+  try { checkSource(process.argv.includes('--staged')); }
   catch (err) {console.error(err instanceof Error?err.message:'源码检查失败');process.exitCode=1;}
 }

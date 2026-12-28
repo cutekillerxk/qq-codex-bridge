@@ -5,6 +5,8 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+& node.exe (Join-Path $PSScriptRoot 'check-license.ts')
+if ($LASTEXITCODE -ne 0) { throw 'Project license check failed' }
 & (Join-Path $PSScriptRoot 'stage-runtime.ps1')
 $program = Join-Path $root 'QQ Codex.exe'
 if (-not (Test-Path -LiteralPath $program) -or (Get-ChildItem (Join-Path $root 'desktop') -File |
@@ -41,14 +43,13 @@ $files = @(
     'QQ Codex.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll',
     'desktop/WebView2-LICENSE.txt', 'desktop/WebView2-NOTICE.txt', 'runtime/node.exe', 'runtime/LICENSE.txt',
     'web/app.css', 'web/app.js', 'web/index.html', 'web/icons.js', 'web/settings.js', 'web/sessions.js',
-    'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md',
+    'LICENSE', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md',
     'docs/images/chats.png', 'docs/images/onboarding.png', 'docs/配置与排错.md', 'docs/开发与验收.md', 'docs/架构复盘.md', 'package.json', 'package-lock.json', 'sample-project/验收.txt',
     'src/desktop.ts', 'src/desktop-config.ts', 'src/desktop-link.ts', 'src/history.ts', 'src/sessions.ts', 'src/private-language.ts',
     'src/bridge.ts', 'src/codex.ts', 'src/config.ts', 'src/core.ts',
     'src/permissions.ts', 'src/qq.ts', 'src/rpc.ts', 'src/store.ts', 'src/work.ts'
 )
 foreach ($name in $files) { Add-ReleaseFile $name }
-if (Test-Path -LiteralPath (Join-Path $root 'LICENSE') -PathType Leaf) { Add-ReleaseFile 'LICENSE' }
 $sdk = 'node_modules/@tencent-connect/qqbot-nodejs'
 $ws = 'node_modules/ws'
 foreach ($name in @("$sdk/LICENSE","$sdk/package.json","$sdk/README.zh-CN.md","$ws/LICENSE","$ws/README.md",

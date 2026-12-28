@@ -9,6 +9,7 @@ $version = '1.0.4443.33'
 $package = Join-Path $kit ('webview2-' + $version + '.nupkg')
 $expected = 'A570CB0767DB31C525040C4F889AA32CEDBD71FF92D5FC2E0E98B85F9530D44B'
 if (-not (Test-Path -LiteralPath $package)) {
+    if ($env:QQ_RELEASE_OFFLINE -eq '1') { throw 'Missing cached WebView2 SDK' }
     $uri = 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/' + $version + '/microsoft.web.webview2.' + $version + '.nupkg'
     Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $package
 }

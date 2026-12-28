@@ -1,7 +1,8 @@
 {
-  "name": "qq-codex-bridge-local",
+  "name": "qq-codex-bridge",
   "version": "2.4.0",
   "private": true,
+  "license": "MIT",
   "description": "通过 QQ 私聊查看、切换并接续本机 Codex 会话",
   "type": "module",
   "engines": {
@@ -19,14 +20,18 @@
     "integration": "node test/live.integration.ts",
     "test:continuity": "node test/continuity.integration.ts",
     "test:ui": "node test/ui.integration.mjs",
+    "check:license": "node scripts/check-license.ts",
     "check:source": "node scripts/check-source.ts",
+    "check:history": "node scripts/check-history.ts",
+    "release:local": "node scripts/release.ts",
+    "check:release": "node scripts/release.ts --check",
     "package": "powershell.exe -NoProfile -NonInteractive -File scripts/package.ps1",
     "check:package": "powershell.exe -NoProfile -NonInteractive -File scripts/check-package.ps1",
     "build:desktop": "powershell.exe -NoProfile -NonInteractive -File scripts/build-desktop.ps1",
     "check:ui": "node --check web/icons.js && node --check web/app.js && node --check web/sessions.js && node --check web/settings.js",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "verify": "npm run check && npm run check:ui && npm test"
+    "verify": "npm run check:license && npm run check && npm run check:ui && npm test"
   },
   "dependencies": {
     "@tencent-connect/qqbot-nodejs": "1.1.0"

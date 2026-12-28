@@ -20,6 +20,7 @@ function Set-ReleaseRuntime([string]$Name, [string]$Hash, [string]$Source, [stri
     if (-not (Test-ReleaseHash $Source $Hash)) {
         $Source = Join-Path $kit ('node-v24.16.0-' + $Name)
         if (-not (Test-ReleaseHash $Source $Hash)) {
+            if ($env:QQ_RELEASE_OFFLINE -eq '1') { throw ('Missing cached Node runtime file: ' + $Name) }
             Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Source
         }
     }

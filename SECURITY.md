@@ -26,6 +26,6 @@
 
 ## 报告问题
 
-涉及越权、误投、密钥或私人对话时，请使用仓库提供的私密安全报告渠道。仓库尚未提供此入口时，请先私下联系维护者。不要把可利用细节、原始日志、数据库、配置、密钥、配对码、真实 QQ 标识、私聊截图或个人目录发到公开 Issue。
+涉及越权、误投、密钥或私人对话时，请在仓库的 **Security → Advisories → Report a vulnerability** 中[私密报告](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)。若尚无此入口，请先私下联系维护者，或只在 Issue 中询问安全联系方式。不要把可利用细节、原始日志、数据库、配置、密钥、配对码、真实 QQ 标识、私聊截图或个人目录发到公开 Issue。
 
 说明受影响版本、系统、触发条件、最小化的虚构样例及预期行为即可。维护者应先确认问题，再安排修复和披露。
