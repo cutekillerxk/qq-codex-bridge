@@ -12,7 +12,7 @@ test('发布清单仅允许源码、文档和指定的示例图，不包含配�
 
 test('源码检查对疑似隐私仅报告类型，不能把凭据原文输出到日志',()=>{
   const dummy='x'.repeat(40);
-  for (const text of ['sk-'+dummy,'APP_SECRET="'+dummy+'"','APP_SECRET='+dummy,'/绑定 '+'F'.repeat(12),
+  for (const text of ['sk-'+dummy,'npm_'+dummy,'APP_SECRET="'+dummy+'"','APP_SECRET='+dummy,'/绑定 '+'F'.repeat(12),
     'https:'+'//user:'+dummy+'@example.com/file','Authorization: QQBot '+dummy,
     '-----BEGIN '+'PRIVATE KEY-----','C:'+'\\Users'+'\\person\\project','codex://threads/'+'a'.repeat(36)]) {
     const kind=privateMarker(text);

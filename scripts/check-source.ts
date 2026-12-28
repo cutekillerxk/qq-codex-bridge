@@ -24,7 +24,7 @@ export function sourcePathOK(name:string) {
 }
 const checks: [string, RegExp][] = [
   ['本机用户目录', /[a-z]:[\\/]+Users[\\/]+[^\s\\/]+[\\/]/i],
-  ['访问令牌', /\b(?:sk-(?:proj-)?|gh[pousr]_|github_pat_|xox[bpar]-)[\w-]{30,}/i],
+  ['访问令牌', /\b(?:sk-(?:proj-)?|gh[pousr]_|github_pat_|xox[bpar]-|npm_)[\w-]{30,}/i],
   ['私钥', /-----BEGIN (?:RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY-----/],
   ['凭据或本机密钥库', /["']?(?:QQBOT_APP_SECRET|APP_?SECRET|OPENAI_API_KEY|vault|access_?token)["']?\s*[:=]\s*["']?[\w=+\/.-]{24,}/i],
   ['授权请求头', /\bAuthorization\s*[:=]\s*["']?(?:Bearer|QQBot)\s+[\w./+=-]{20,}/i],
@@ -44,7 +44,7 @@ function git(...args:string[]) {
 export function indexFiles() {
   const entries=git('ls-files','-z','--stage').split('\0').filter(Boolean).map(line=>{
     const match=/^100(?:644|755) ([a-f0-9]{40,64}) 0\t([^\r\n]+)$/.exec(line);
-    if (!match || !sourcePathOK(match[2])) throw Error('暂存区包含未解决的合并、链接或未认可路径，请检查 '+JSON.stringify(line.split('\t').at(-1)));
+    if (!match || !sourcePathOK(match[2]) || privateMarker(match[2])) throw Error('暂存区包含未解决的合并、链接或未认可路径，请在本机用 git status 核对');
     return {oid:match[1],name:match[2]};
   });
   const files=new Map<string,Buffer>();
@@ -71,7 +71,7 @@ export function checkSource(fromIndex=false) {
   const contents=new Map<string,string>();
   const errors:string[]=[];
   for(const name of names) {
-    if (!sourcePathOK(name)) {errors.push('请复核清单之外的路径 '+JSON.stringify(name));continue;}
+    if (!sourcePathOK(name) || privateMarker(name)) {errors.push('请在本机用 git status 复核清单之外的路径');continue;}
     const full=resolve(root,name);
     let data:Buffer;
     if (index) {
@@ -98,18 +98,18 @@ export function checkSource(fromIndex=false) {
     'scripts/release.ts','scripts/check-history.ts','test/ui.integration.mjs']) {
     if(!names.has(name)) errors.push('缺少 '+name);
   }
+  // Privacy findings take precedence over metadata and link diagnostics.
+  if (errors.length) throw Error(errors.join('\n'));
+  const {pkg,lock}=checkLicense(name=>contents.get(name));
   for(const [name,text] of contents) {
     if (!name.endsWith('.md')) continue;
     for (const match of text.matchAll(/\[[^\]\n]+\]\(([^)\n]+)\)/g)) {
       const ref=match[1].split('#')[0];
       if (!ref || /^https:\/\//i.test(ref)) continue;
       const local=relative(root,resolve(root,dirname(name),decodeURIComponent(ref))).split(/[\\/]/).join('/');
-      if (isAbsolute(ref)||!names.has(local)) errors.push('本地链接目标不存在 '+name+' → '+local);
+      if (isAbsolute(ref)||!names.has(local)) errors.push(name+' 存在未收录的本地链接，请检查第 '+text.slice(0,match.index).split('\n').length+' 行');
     }
   }
-  const pkg=JSON.parse(contents.get('package.json')||'{}');
-  checkLicense(name=>contents.get(name));
-  const lock=JSON.parse(contents.get('package-lock.json')||'{}');
   const v=pkg.version;
   if (!/^\d+\.\d+\.\d+$/.test(v)||v!==lock.version||v!==lock.packages?.['']?.version||
     !contents.get('src/core.ts')?.includes("VERSION = '"+v+"'")||
@@ -123,5 +123,5 @@ export function checkSource(fromIndex=false) {
 }
 if (import.meta.main) {
   try { checkSource(process.argv.includes('--staged')); }
-  catch (err) {console.error(err instanceof Error?err.message:'源码检查失败');process.exitCode=1;}
+  catch (err) {console.error(err instanceof Error && !('code' in err) && !('cmd' in err)?err.message:'文件或 Git 读取失败，请检查本地路径与工作区');process.exitCode=1;}
 }

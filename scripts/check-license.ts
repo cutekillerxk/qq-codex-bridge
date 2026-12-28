@@ -8,6 +8,16 @@ import { resolve } from 'node:path';
 const mitTerms = 'fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5';
 export type ReadText = (name: string) => string | undefined;
 
+// Native JSON parse errors can include the input itself. A broken manifest
+// should not put a credential, URL or machine path into the build log.
+function metadata(read:ReadText, name:string) {
+  try {
+    const value=JSON.parse(read(name) ?? '');
+    if (value && typeof value==='object' && !Array.isArray(value)) return value;
+  } catch { /* Report only the known file name. */ }
+  throw Error(name+' 缺失或 JSON 格式错误，已隐藏原文');
+}
+
 export function checkLicense(read: ReadText) {
   const text = (read('LICENSE') ?? '').replace(/\r\n/g, '\n').trim();
   const header = /^MIT License\n\nCopyright \(c\) 2026(?:-\d{4})? QQ Codex contributors\n\n/;
@@ -16,8 +26,8 @@ export function checkLicense(read: ReadText) {
   if (createHash('sha256').update(terms).digest('hex') !== mitTerms) {
     throw Error('LICENSE 的授权条款或免责声明与标准 MIT 正文不一致');
   }
-  const pkg = JSON.parse(read('package.json') || '{}');
-  const lock = JSON.parse(read('package-lock.json') || '{}');
+  const pkg = metadata(read,'package.json');
+  const lock = metadata(read,'package-lock.json');
   const top = lock.packages?.[''];
   if (pkg.license !== 'MIT' || top?.license !== 'MIT') throw Error('项目及锁文件必须同时标明 MIT');
   if (pkg.private !== true || !pkg.name || top.name !== pkg.name || lock.name !== pkg.name) {
@@ -42,11 +52,15 @@ export function checkLicense(read: ReadText) {
   for (const file of ['runtime/LICENSE.txt','desktop/WebView2-LICENSE.txt','desktop/WebView2-NOTICE.txt']) {
     if (!notices.includes('`'+file+'`')) throw Error('第三方声明缺少 '+file);
   }
+  return {pkg,lock};
 }
 
 if (import.meta.main) {
   try {
-    checkLicense(name => readFileSync(resolve(import.meta.dirname, '..', name), 'utf8'));
+    checkLicense(name => {
+      try { return readFileSync(resolve(import.meta.dirname, '..', name), 'utf8'); }
+      catch { throw Error('无法读取 '+name); }
+    });
     console.log('MIT 许可正文、版权声明、npm 元数据与第三方声明检查通过');
   } catch (err) {
     console.error(err instanceof Error ? err.message : '项目许可检查失败');

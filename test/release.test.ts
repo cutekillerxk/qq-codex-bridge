@@ -31,9 +31,19 @@ test('许可检查接受原始 MIT 及 Windows 换行，拒绝缺失、占位署
   amended('LICENSE',s=>s.replace(/\r?\n/g,'\r\n'))();
   assert.throws(amended('LICENSE',()=>undefined),/LICENSE/);
   assert.throws(amended('LICENSE',s=>s.replace('QQ Codex contributors','[your name]')),/版权/);
-  assert.throws(amended('LICENSE',s=>s.replace('and\/or sell','and\/or')),/MIT/);
+  assert.throws(amended('LICENSE',s=>s.replace('and/or sell','and/or')),/MIT/);
   assert.throws(amended('LICENSE',s=>s+'\nFor noncommercial use only.'),/MIT/);
   assert.throws(amended('LICENSE',s=>s.slice(0,-55)),/MIT/);
+});
+
+test('无效的 npm 元数据不会把原始 JSON 片段带入发布检查日志',()=>{
+  const marker='DEMO_PRIVATE';
+  for (const file of ['package.json','package-lock.json']) {
+    for (const invalid of [undefined,marker,'{"a":'+marker+'}','null','[]']) {
+      assert.throws(amended(file,()=>invalid),(err:Error)=>
+        err.message.includes(file) && err.message.includes('JSON') && !err.message.includes(marker));
+    }
+  }
 });
 
 test('项目声明、锁文件、npm 发布保护和运行依赖必须与许可及第三方说明一致',()=>{
@@ -68,8 +78,26 @@ function testRepository(t:TestContext) {
     git('add','--',name);
     git('commit','-qm',msg);
   };
-  return {cwd,save,git};
+  return {cwd,save,git,env};
 }
+
+test('仅暂存区含凭据且缺少许可链接时，检查优先报告隐私风险，不泄露原文',{skip:!gitAvailable},t=>{
+  const {cwd,git,env}=testRepository(t);
+  mkdirSync(join(cwd,'scripts'));
+  for (const file of ['check-license.ts','check-source.ts']) {
+    writeFileSync(join(cwd,'scripts',file),read('scripts/'+file));
+  }
+  const marker='staged-fixture'.repeat(4);
+  writeFileSync(join(cwd,'README.md'),'APP_SECRET='+marker+'\n');
+  git('add','README.md');
+  writeFileSync(join(cwd,'README.md'),read('README.md'));
+  const result=spawnSync(process.execPath,['scripts/check-source.ts','--staged'],{
+    cwd,env,windowsHide:true,encoding:'utf8',
+  });
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/README\.md.*凭据/);
+  assert.ok(!(result.stdout+result.stderr).includes(marker));
+});
 
 test('历史检查发现已经从最新提交移除的模拟凭据，诊断不泄露凭据',{skip:!gitAvailable},t=>{
   const repo=testRepository(t);

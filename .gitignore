@@ -2,6 +2,14 @@ node_modules/
 .env
 .env.*
 !.env.example
+.npmrc
+.pypirc
+.netrc
+_netrc
+.git-credentials
+.ssh/
+.aws/
+.history/
 local/
 *.sqlite*
 *.db*
