@@ -41,8 +41,12 @@ export class DesktopService {
   private inspecting = 0;
   private ending = false;
   private notify: () => void;
+  private readonly makeBot: typeof createQQ;
 
-  constructor(onChange: () => void = () => {}) { this.notify = onChange; }
+  constructor(onChange: () => void = () => {}, makeBot: typeof createQQ = createQQ) {
+    this.notify = onChange;
+    this.makeBot = makeBot;
+  }
 
   private log(text: string, type: Log['type'] = 'info') {
     this.logs.unshift({ time: Date.now(), text, type });
@@ -121,7 +125,7 @@ export class DesktopService {
     const { s, bridge } = this.needSession();
     if (this.socket) return;
     requireBot(s);
-    const bot = createQQ(s);
+    const bot = this.makeBot(s);
     const socket: Socket = { bot, stop: new AbortController(), send: sender(bot, s.appId) };
     this.socket = socket;
     this.status = 'connecting';
@@ -210,7 +214,7 @@ export class DesktopService {
     const bridge = session?.bridge;
     return {
       version: VERSION, connected: !!this.socket, status: this.status, since: this.since, fault: this.fault, invalid: this.invalid,
-      bound: bridge?.bound ?? false, pair: bridge?.pair,
+      bound: bridge?.bound ?? false, pair: this.status === 'online' ? bridge?.pair : undefined,
       busy: this.isBusy(), saving: this.saving,
       work: bridge?.work?.snapshot(), counts: this.counts, logs: this.logs, tray: this.prefs.minimizeToTray !== false,
     };
@@ -263,7 +267,7 @@ export class DesktopService {
     try {
       if (name === 'qq') {
         requireBot(s);
-        const bot = createQQ(s);
+        const bot = this.makeBot(s);
         try {
           await bot.api.getToken();
           if (s.transport === 'websocket') {
@@ -349,6 +353,8 @@ export class DesktopService {
       case 'test': return this.check(p.name, p.draft);
       case 'pair': {
         const { bridge } = this.needSession();
+        if (this.status !== 'online' || !this.socket) throw new PublicError('请等工作台显示「QQ 已连接」后再生成配对码。');
+        if (bridge.bound) throw new PublicError('已绑定主人，无需再次配对。');
         bridge.issuePairCode();
         this.notify();
         return this.state();

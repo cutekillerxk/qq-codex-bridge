@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.1',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.2',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -134,7 +134,9 @@ try {
           case 'connect':case 'disconnect':state.status=method==='connect'?'online':'offline';state.connected=state.status==='online';result=state;break;
           default:result='操作已完成';
         }
-        setTimeout(()=>listener({data:{id,ok:true,result:structuredClone(result)}}),10);
+        const reply=()=>listener({data:{id,ok:true,result:structuredClone(result)}});
+        if (method==='test' && window.delayQQCheck && p.name==='qq') { window.heldCheck=reply;return; }
+        setTimeout(reply,10);
       },
     };
     if(!window.chrome) window.chrome={};
@@ -297,10 +299,20 @@ try {
   await page.getByText('继续上次的论文修改，先检查摘要',{exact:true}).waitFor();
   await shot('natural-chat');
   // Both entry points must stay available after the original owner setup is complete.
+  await action('openGuideLink','platform').click();
+  await action('openGuideLink','guide').click();
   await action('startQQGuide').click();
   const guide=page.locator('#qqGuide'), toggleGuide=page.locator('#qqGuideToggle');
   await guide.getByRole('heading',{name:'用自己的 QQ 登录开放平台'}).waitFor();
   assert.equal(await page.locator('.setupGuide').count(),0);
+  await action('openGuideLink','platform').click();
+  await action('openGuideLink','guide').click();
+  for (const i of [1,2,3]) {
+    await guide.locator('.guideMenu li button').nth(i).click();
+    await action('openGuideLink','bots').click();
+  }
+  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='openGuideLink').map(c=>c.p)),
+    ['platform','guide','platform','guide','bots','bots','bots'].map(target=>({target})));
   await toggleGuide.click();
   assert.equal(await guide.isHidden(),true);
   assert.equal(await action('openGuideLink','platform').isVisible(),true);
@@ -359,6 +371,22 @@ try {
   await page.setViewportSize({width:1230,height:786});
   await guide.getByRole('button',{name:'已有机器人，去找凭据'}).click();
   await page.locator('#qqGuideTitle').filter({hasText:'同名输入框'}).waitFor();
+  await page.setViewportSize({width:1120,height:630});
+  await action('qqGuideJump').click();
+  await page.locator('#field-appId').fill('12340000');
+  await action('test','qq').click();
+  await page.locator('#qqError').filter({hasText:'AppSecret'}).waitFor();
+  await page.locator('#qqGuideReturn').waitFor();
+  assert.ok(await page.evaluate(()=>{
+    const area=document.getElementById('scroll').getBoundingClientRect();
+    const group=document.querySelector('#qqGuide + .formGrid').getBoundingClientRect();
+    return group.top>=area.top && group.top<=area.top+25 && document.getElementById('connection').getBoundingClientRect().bottom<=area.bottom;
+  }));
+  await guideShot('first-credentials',page.locator('#page'));
+  await action('returnQQGuide').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'qqGuideTitle');
+  await action('undo').click();
+  await page.setViewportSize({width:1230,height:786});
   await guide.locator('.guideMenu li button').first().click();
   const stepTitle=page.locator('#qqGuideTitle');
   const nextStep=guide.getByRole('button',{name:'下一步'});
@@ -419,6 +447,7 @@ try {
   const fallback=page.getByRole('textbox',{name:'QQ 开放平台网址'});
   assert.equal(await fallback.inputValue(),'https://q.qq.com/#/apps');
   assert.equal(await fallback.isEditable(),false);
+  assert.ok(await fallback.evaluate(input=>input.selectionStart===0 && input.selectionEnd===input.value.length));
   await action('okDialog').click();
   await nav('help');
   await action('startQQGuide').click();
@@ -426,6 +455,15 @@ try {
   assert.equal(await page.locator('#field-appId').inputValue(),'12340000');
   assert.equal(await page.locator('#field-secret').inputValue(),'synthetic-value-never-saved');
   assert.equal(await action('save').isEnabled(),true);
+  // Do not apply the status of a completed test to different credentials.
+  await page.evaluate(()=>window.delayQQCheck=true);
+  await action('test','qq').click();
+  await page.locator('#field-appId').fill('12341111');
+  await page.evaluate(()=>{window.delayQQCheck=false;window.heldCheck();});
+  await page.locator('[data-action="test"][data-value="qq"]:not([aria-busy])').waitFor();
+  assert.ok(await page.locator('#modal').isHidden());
+  assert.doesNotMatch(await page.locator('#qqTestNote').innerText(),/通过/);
+  await page.locator('#field-appId').fill('12340000');
   await action('test','qq').click();
   await page.getByText('QQ 凭据有效，网关可用。未发送消息。').waitFor();
   await action('okDialog').click();
@@ -444,7 +482,7 @@ try {
   assert.equal(await page.evaluate(()=>document.activeElement.id),'pairBox');
   await page.evaluate(()=>window.completePairing());
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
-  assert.match(await stepTitle.innerText(),/私聊里绑定/);
+  assert.match(await stepTitle.innerText(),/已绑定主人，试发「怎么用」/);
   await toggleGuide.click();
   await activeStep.filter({hasText:'选择会话范围'}).waitFor();
   assert.equal(await page.locator('.pairCode').count(),0);
@@ -472,10 +510,15 @@ try {
   await nav('codex');
   await page.locator('#desktopPanel').getByText('已连接',{exact:true}).waitFor();
   await guideShot('first-desktop',page.locator('#desktopPanel .panel'));
-  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['qq']);
+  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['qq','qq']);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='save' && c.p.draft.historyScope==='projects' &&
     c.p.draft.localHistory && c.p.draft.sandbox==='read-only' && c.p.draft.projects[1]?.name==='练习').length),2);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='task').length),0);
   assert.deepEqual(errors,[]);
   console.log('工作台离线交互通过 · 7 个页面 · 4 种窗口大小 · 六步教程/外链/首次配置/预览/收藏/切换/续聊/长结果/权限');
+  await page.close();
+  if (process.platform==='win32') {
+    const { verifyOnboarding }=await import('./qq-onboarding.integration.mjs');
+    await verifyOnboarding(browser,root,files);
+  } else console.log('已跳过仅 Windows 支持的密钥保护与首次安装闭环测试。');
 } finally { await browser.close(); }

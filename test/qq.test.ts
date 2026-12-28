@@ -3,8 +3,7 @@ import { mkdtempSync, rmdirSync, unlinkSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { appId, appSecret, token, group, c2c, until, fakeQQ } from './fixtures/qq.ts';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { appId, appSecret, token, group, c2c, until, fakeQQ, attachGateway } from './fixtures/qq.ts';
 import { QQBot, ApiError, type QQBotInboundMessage } from '@tencent-connect/qqbot-nodejs';
 import { signValidationResponse } from '@tencent-connect/qqbot-nodejs/protocol';
 import { LoopbackWebhook, normalize, qqError, qqTime, sender, wire, WEBHOOK_PATH } from '../src/qq.ts';
@@ -60,22 +59,8 @@ test('联调面板只读、无身份和正文、仅统计腾讯受理的答复�
 
 test('腾讯 SDK 走本地 WebSocket，鉴权、配对、私聊、忽略群事件、断线恢复和重发去重', { timeout: 15_000 }, async () => {
   const mock = await fakeQQ();
-  const wss = new WebSocketServer({ server: mock.server, path: '/gateway/socket' });
-  let socket: WebSocket | undefined;
-  const identify: { op: number; d: { token: string; intents: number; session_id: string } }[] = [];
-  let sequence = 0;
-  const send = (payload: object) => socket!.send(JSON.stringify({ ...payload, s: ++sequence }));
-  wss.on('connection', ws => {
-    socket = ws;
-    ws.on('message', data => {
-      const req = JSON.parse(data.toString());
-      if (req.op === 2 || req.op === 6) {
-        identify.push(req);
-        send({ op: 0, t: req.op === 2 ? 'READY' : 'RESUMED', d: { session_id: 'local-session', user: { id: 'bot' } } });
-      } else if (req.op === 1) ws.send(JSON.stringify({ op: 11 }));
-    });
-    ws.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 45_000 } }));
-  });
+  const gateway = attachGateway(mock);
+  const { identify, send } = gateway;
   const bot = new QQBot(mock.options);
   const store = new Store();
   const tasks: string[] = [];
@@ -102,7 +87,7 @@ test('腾讯 SDK 走本地 WebSocket，鉴权、配对、私聊、忽略群事�
     assert.equal(mock.sent[1].msg_seq, 1);
     assert.equal(mock.sent[1].msg_type, 0);
     assert.equal(mock.sent[1].auth, 'QQBot ' + token);
-    socket!.terminate();
+    gateway.terminate();
     await until(() => identify.length === 2 && bot.connectionState === 'connected');
     assert.equal(identify[1].op, 6);
     assert.equal(identify[1].d.session_id, 'local-session');
@@ -122,8 +107,7 @@ test('腾讯 SDK 走本地 WebSocket，鉴权、配对、私聊、忽略群事�
     await running;
     await bridge.close();
     store.close();
-    for (const ws of wss.clients) ws.terminate();
-    wss.close();
+    gateway.close();
     mock.close();
   }
 });

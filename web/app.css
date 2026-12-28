@@ -180,6 +180,7 @@ code,pre { font-family:Consolas,"Cascadia Mono","Microsoft YaHei UI",monospace; 
 #qqGuideToggle { color:var(--deep); border-color:#d9e3f9; background:#f5f8ff }
 #qqGuideToggle:hover,#qqGuideToggle[aria-expanded="true"] { background:#e9f0ff; border-color:#c4d5ff }
 #qqGuide ~ .row { margin-top:14px }
+#qqGuide + .formGrid { scroll-margin-block-start:20px }
 .guideLink { color:var(--deep) }
 .guideURL { margin-top:14px }
 #qqGuide { display:grid; grid-template-columns:151px minmax(0,1fr); border:1px solid #dce5f7; border-radius:11px; margin-bottom:20px; font-size:13px }
@@ -202,7 +203,12 @@ code,pre { font-family:Consolas,"Cascadia Mono","Microsoft YaHei UI",monospace; 
 #qqGuide details p { color:#536480 }
 .guideActions { margin-top:auto }
 .guideActions [data-action="qqGuideStep"].primary { flex-direction:row-reverse }
-#pairBox:focus-visible { outline:2px solid #88abff; outline-offset:5px; border-radius:5px }
+#pairBox:focus { outline:2px solid #88abff; outline-offset:5px; border-radius:5px }
+#qqGuideStatus:not(:empty) { margin-top:10px; border-radius:7px; padding:7px 11px; background:#edf3ff; color:var(--deep) }
+#qqError { color:var(--red); font-size:13px }
+#qqError button { padding:1px 4px; font-size:13px }
+.field input[aria-invalid="true"] { border-color:var(--red); box-shadow:0 0 0 3px #fce3e5 }
+#qqGuideReturn { white-space:nowrap }
 .sectionTitle:has(#qqGuideToggle) { scroll-margin-block-start:18px; flex-wrap:wrap }
 @media(max-width:1000px) {
   #qqGuide { grid-template-columns:136px minmax(0,1fr) }

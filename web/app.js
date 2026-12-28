@@ -170,7 +170,11 @@ async function sync() {
   }
 }
 async function connect() {
-  if (!config.appId || !config.hasSecret || state.invalid) { go('qq'); toast('请检查 AppID 和 AppSecret 后保存。'); return; }
+  if (!config.appId || !config.hasSecret || state.invalid) {
+    if (page!=='qq') go('qq');
+    if (validateQQ(true)) toast('请在右上角点「保存更改」后再连接。');
+    return;
+  }
   if (dirty) { toast('请先保存或撤销修改。',true); return; }
   const method = state.connected && state.status!=='error' ? 'disconnect' : 'connect';
   await rpc(method);

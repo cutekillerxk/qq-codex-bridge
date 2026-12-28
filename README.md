@@ -2,13 +2,13 @@
 
 在手机 QQ 里私聊自己的机器人，查看这台电脑上的 Codex 历史会话、切换话题、继续工作。
 
-**[QQ 机器人六步图文教程](docs/qq-bot-setup.md)** · [QQ 开放平台](https://q.qq.com/#/apps) · [下载 Windows x64 便携版 2.4.1](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1.zip) · [机器人不回复](#qq-不回消息) · [MIT 许可证](LICENSE)
+**[QQ 机器人六步图文教程](docs/qq-bot-setup.md)** · [QQ 开放平台](https://q.qq.com/#/apps) · [下载 Windows x64 便携版 2.4.2](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.2/QQ-Codex-Bridge-2.4.2.zip) · [机器人不回复](#qq-不回消息) · [MIT 许可证](LICENSE)
 
 ## 从哪里开始
 
 这份教程假设你**已经在 Windows 电脑上使用 Codex**，工作台可以调用本机的 Codex CLI。接下来只需要电脑浏览器和手机 QQ，全程可以在图形界面操作。
 
-第一次接触 QQ 开放平台，从第 1 步开始。用平时的 QQ 扫码注册，创建一个专门和你聊天的机器人。无需申请第二个个人 QQ 号、建群或租服务器。
+第一次接触 QQ 开放平台，可以先[下载工作台](#下载并打开工作台)，点 **从零开始**，边看边填。也可以从下方第 1 步开始对照网页。用平时的 QQ 扫码注册，创建一个专门和你聊天的机器人。无需申请第二个个人 QQ 号、建群或租服务器。
 
 **想跟着应用一步一步做？** [下载并打开工作台](#下载并打开工作台)，点 **QQ 机器人 → 配置教程**，再点旁边的 **QQ 开放平台**。教程就在凭据输入框上方，可以边看边填。手机看文档时，打开与应用步骤一一对应的[六步图解](docs/qq-bot-setup.md)。下面的详细说明也可以直接照着做。
 
@@ -40,6 +40,8 @@
 2. 在登录区选 **QQ 登录**，等网页显示二维码。手机打开 QQ，先确认头像对应你以后要发消息的账号，再点右上角 **＋ → 扫一扫**。只扫自己电脑上刚生成的登录码。
 3. 在手机确认登录对象是 QQ 开放平台。首次使用时，按腾讯页面提示完成快捷注册和管理员绑定。二维码过期就刷新网页上的码再扫。可对照[腾讯注册图解](https://bot.q.qq.com/wiki/#_1-注册账号)。
 4. 回电脑看左侧菜单。点 **机器人**，再点 **去创建或管理我的 QQ 机器人**。如果直接进了「我的机器人」，就不需要再找这个按钮。看到「QQ 互联」「QQ 小程序」等入口时，仍选「机器人」。
+
+如果点「机器人管理」又回到开放平台首页，先用管理员 QQ 扫码登录，再按上面的第 4 项进「机器人」。登录码只用来登录网页，之后在手机上加机器人时用的是[机器人名片码](#34-在手机上找到机器人)。
 
 **成功标志**　电脑打开「我的机器人」页面，能看到 **＋ 创建机器人** 或已有的机器人卡片。第一次列表空白很正常。
 
@@ -142,12 +144,15 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 
 ### 下载并打开工作台
 
-1. 在**电脑**上点 [下载 QQ-Codex-Bridge-2.4.1.zip](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1.zip)，文件约 34 MB。也可以在 [版本页面](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.1) 展开 **Assets**，选这个同名文件。
+1. 在**电脑**上点 [下载 QQ-Codex-Bridge-2.4.2.zip](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.2/QQ-Codex-Bridge-2.4.2.zip)，文件约 34 MB。也可以在 [版本页面](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.2) 展开 **Assets**，选这个同名文件。
 2. 打开浏览器的下载记录，点文件旁的文件夹图标。右键 ZIP → **全部提取**（部分解压软件显示「解压到」），选一个以后会保留的文件夹。比如「文档」里的 `QQ工具`。
 3. 打开解压后的 `QQ-Codex-Bridge` 文件夹，双击 **QQ Codex.exe**。如果 Windows 隐藏扩展名，请选名为 **QQ Codex**、类型为「应用程序」的文件。
 4. 在左侧打开 **QQ 机器人** 页。找到 AppID 和 AppSecret 两个输入框。若你是从[第 3.1 节](#31-找到-appid-和-appsecret)跳过来的，现在可以粘贴凭据，保留窗口，再回到[接收方式](#32-接收方式选-websocket)继续检查。
 
-从 v2.4.1 起，点「QQ 连接」右上角 **配置教程**，或点 **使用指南 → 打开配置教程**，随时都能回看。点「已有机器人，去找凭据」可以跳步。切换步骤不会清空输入，退出工作台前需要保存。教程可离线阅读，注册、连接和打开外链需要网络。
+**用工作台边看边填**　首次打开 v2.4.2，右上角会显示「待配置」。点 **从零开始** 打开[六步教程](docs/qq-bot-setup.md)。以后可以点「QQ 连接」右上角 **配置教程**，或点 **使用指南 → 打开配置教程**。内置教程可以离线阅读，注册、连接和打开外链需要网络。
+
+- 已有机器人可选 **已有机器人，去找凭据 → 机器人管理**，核对昵称后复制两项凭据。点 **去填凭据** 后，顶部的 **返回第 3 步** 能回到刚才读的位置。
+- 「下一步」只翻页，切换教程和填写表单会保留当前输入。请保持工作台打开，在**内置教程第 5 步**测试并保存，对应本页[第 4.1 节](#41-在电脑上连接-qq)。
 
 <details>
 <summary>看看应用内教程和 QQ 开放平台按钮在哪里</summary>
@@ -168,7 +173,7 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 <details>
 <summary>Windows 提示未知发布者、缺少组件或双击后没有窗口</summary>
 
-- 此版本没有发布者数字签名。请确认来源为 `github.com/cutekillerxk/qq-codex-bridge`，按[校验步骤](docs/开发与验收.md#校验下载)将 ZIP 与同版 [SHA256SUMS.txt](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/SHA256SUMS.txt) 对照。摘要不符就停止使用。请勿为运行程序关闭安全防护或绕过单位策略。
+- 此版本没有发布者数字签名。请确认来源为 `github.com/cutekillerxk/qq-codex-bridge`，按[校验步骤](docs/开发与验收.md#校验下载)将 ZIP 与同版 [SHA256SUMS.txt](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.2/SHA256SUMS.txt) 对照。摘要不符就停止使用。请勿为运行程序关闭安全防护或绕过单位策略。
 - 缺少 WebView2 时，在[微软 WebView2 下载页](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)找到 **Evergreen Bootstrapper**，按提示安装运行时，装好后重新打开工作台。
 - 提示找不到 DLL 或 `runtime` 时完整解压一次。已经启动过时，先点任务栏右下角的 **∧**，双击 QQ Codex 托盘图标恢复窗口。
 
@@ -182,11 +187,13 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 
 1. 从[腾讯网页的「开发设置」](#31-找到-appid-和-appsecret)逐项复制 **AppID** 和 **AppSecret**，分别粘贴到同名输入框。请勿复制字段名、空格或引号。刚才已填好就保留原值。
 2. **接收方式**选 **WebSocket 长连接**，**接入环境**保持 **常规入口**。只有腾讯明确要求使用旧版沙箱接口时才切换。
-3. 点 **测试 QQ 凭据**。正常会弹出「检查通过」，并显示「QQ 凭据有效，网关可用。未发送消息。」此时手机没有回复是正常的。
+3. 点 **测试 QQ 凭据**。正常会弹出「检查通过」，并显示「QQ 凭据有效，网关可用。未发送消息。」此时还没有保存，手机也不会收到消息。若输入框下有红字，请按提示改正，点 **查看第 3 步** 可回到凭据说明。
 4. 关掉提示，点右上角 **保存更改**，也可按 `Ctrl + S`。等右上角变为「已保存」。AppSecret 一栏变成「已保存，留空不变」时，以后用同一个 AppID 可留空。
 5. 看左下角是否变为 **QQ 已连接**。仍为「未连接」时点卡片右下角 **连接 QQ**。连接异常时打开左侧 **运行记录**，再按[现象排查](#按现象排查)。
 
-**成功标志**　工作台显示「QQ 已连接」。凭据测试通过、工作台在线、主人已绑定是三个不同状态。先连上，再用手机完成一次绑定。
+**成功标志**　工作台显示「QQ 已连接」。如果是在内置教程第 5 步保存，首次自动连接时会进入第 6 步「绑定验证」。等连接成功再用手机绑定。已经显示「已绑定主人」可以直接[验证收发](#5-在-qq-做三次测试)。
+
+> **更换机器人或网络中断时**　改了 AppID、密钥、接收方式或接入环境但还没保存，工作台会暂时隐藏原机器人的绑定信息。点「撤销」会放弃所有未保存的修改。若正在重连，等「QQ 已连接」后再看配对码，无需重新创建机器人。
 
 ### 4.2 在手机上绑定主人
 
@@ -381,7 +388,7 @@ WebSocket 让工作台从你的电脑主动连接腾讯。家庭网络用这种�
 
 ## 开发和更多资料
 
-希望自己改代码时，可下载 [v2.4.1 源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.1/QQ-Codex-Bridge-2.4.1-source.zip)或克隆仓库，按[从源码运行](docs/开发与验收.md#从源码运行)操作。
+希望自己改代码时，可下载 [v2.4.2 源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.2/QQ-Codex-Bridge-2.4.2-source.zip)或克隆仓库，按[从源码运行](docs/开发与验收.md#从源码运行)操作。
 
 [配置、兼容指令与排错](docs/配置与排错.md) · [开发与验收](docs/开发与验收.md) · [架构与限制](docs/架构复盘.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [回到新手导航](#从哪里开始)
 

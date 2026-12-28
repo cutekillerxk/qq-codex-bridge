@@ -4,7 +4,7 @@ import {privateMarker,sourcePathOK} from '../scripts/check-source.ts';
 
 test('发布清单仅允许源码、文档和指定的示例图，不包含配置和本地会话',()=>{
   for (const name of ['LICENSE','.gitignore','docs/配置与排错.md','docs/images/chats.png','docs/images/first-pair.png','src/qq.ts','settings.example.json',
-    'docs/images/qq-settings.svg','docs/images/first-guide.png','docs/qq-bot-setup.md','web/qq-guide.js',
+    'docs/images/qq-settings.svg','docs/images/first-guide.png','docs/images/first-credentials.png','docs/qq-bot-setup.md','web/qq-guide.js',
     'package-lock.json','test/fixtures/qq.ts','scripts/check-source.ts']) assert.ok(sourcePathOK(name),name);
   for (const name of ['../src/qq.ts','settings.json','src/../settings.json','src/host.ts','src/games/table.ts',
     'docs/images/my-qq.png','docs/images/my-qq.svg','docs/images/first-my-qq.png','auth.json','src/demo.local.ts','local/key.pem','state.sqlite','secret.dpapi',
