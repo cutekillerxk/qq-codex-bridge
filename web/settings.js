@@ -202,19 +202,26 @@ function codexSettings() {
     +panel('本机环境','code',`<div class="entry"><b>运行时</b><span class="muted">Node.js ${esc(info.node)}</span></div>
       <div class="entry"><div><b>会话来源</b><div class="fine">本机 Codex App Server · 当前账号 · 未归档会话</div></div></div>`);
 }
+function jobInfo(job) {
+  const receipt={accepted:'QQ 已受理',failed:'QQ 回传失败',pending:'回传中',unknown:'QQ 回执待核对',expired:'回复窗口已过',local:'本机任务'}[job.delivery];
+  const facts=[date(job.at,true),job.source,receipt,job.recovery?'续聊设置待修复':''].filter(Boolean);
+  return '<div class="fine">'+esc(facts.join(' · '))+'</div>';
+}
 function monitorPage() {
   const w=state.work,a=w?.active;
-  const work = w ? panel('当前会话','chat',`<h2>${esc(w.selected?.title || (w.selected?'已选择历史会话':'下一条消息将新建会话'))}</h2>
+  const work = w ? (w.storageIssue?note(w.storageIssue,'warn'):'')+
+    (w.needsSelection?note('QQ 正在等待选择。请在私聊中重新选择，或说“留在当前会话”。未发送的正文需要重新发送。','warn'):'')+
+    panel('当前会话','chat',`<h2>${esc(w.needsProject?'原目录已变化，请选择项目':w.selected?.title || (w.selected?'已选择历史会话':'下一条消息将新建会话'))}</h2>
      <div class="sub">${tag(w.mode,'gray')}<span>${icon('folder',14)}${esc(w.project)}</span></div>
      <div class="row">${button('nav','进入会话','chat','primary','chats')}${button('chooseProject','切换项目','folder','','',!!a)}
-     ${w.selected ? button('new','新建会话','plus','','',!!a):''}</div>`,tag(a?'任务运行中':'空闲',a?'ok':'gray'))
+     ${w.selected ? button('new','新建会话','plus','','',!!a):''}</div>`,tag(a?'任务运行中':w.needsSelection?'QQ 待选择':w.needsProject?'待选择项目':'空闲',a?'ok':w.needsSelection||w.needsProject?'gold':'gray'))
     +(a?panel('任务 #'+a.id,'terminal',`<div class="line"><b>${esc(a.stage)}</b><span class="muted" data-clock="${a.started}">${duration(a.started)}</span></div>
       ${a.progress?note(a.progress):''}<div>${a.activity.map(line=>'<div class="logRow">'+esc(line)+'</div>').join('')}</div>
       <div class="row">${button('steer','补充要求','plus','','',!a.canSteer)}${button('stop',w.viaDesktop?'停止等待':'停止任务','stop','danger')}
       ${w.queue?button('clearQueue','清空排队（'+w.queue+'）'):''}</div>`):'')
-    +panel('最近任务','clock',w.recent.map(job=>`<div class="entry"><div><b>#${job.id}　${esc(job.state)}</b> <span class="fine">${esc(date(job.at,true))}</span></div>
+    +panel('最近任务','clock',w.recent.map(job=>`<div class="entry"><div><b>#${job.id}　${esc(job.state)}</b>${jobInfo(job)}</div>
       ${button('activity','步骤','','ghost',String(job.id))}${button('result','结果','right','',String(job.id))}</div>`).join('')||'<p>当前项目还没有任务。你可以在 QQ 私聊或会话页中发消息。</p>') :
-      note('私聊任务已暂停，可在「项目与权限」中开启。');
+      note(state.unavailableProjects?.length?'项目目录不可用，请到「项目与权限」重新选择。QQ 仍可接收消息。':'私聊任务已暂停，可在「项目与权限」中开启。');
   const c=state.counts;
   return work+panel('QQ 机器人','robot',`${connectionLabel()}<div class="metrics">${[['收到事件',c.received],['回复受理',c.delivered],['回复失败',c.failures]].map(([key,value])=>'<div><span class="muted">'+key+'</span><strong>'+value+'</strong></div>').join('')}</div>`);
 }
@@ -232,6 +239,7 @@ function helpPage() {
     ['继续上次的论文修改','匹配标题、项目或开场提问。目标明确时直接接续，有多条时选一个。'],
     ['继续上次的论文修改，先检查摘要','切换后直接处理逗号后面的任务。目标不明确时不发送任务。'],
     ['回到上一个会话','返回上次切换前的会话。想留在原处就说“取消选择”。'],
+    ['留在当前会话','选错编号或切换失败时，明确留在原会话。尚未发送的正文需重新发送。'],
     ['收藏当前会话','可在电脑点标题旁的星标。说“查看收藏”能看到同一份收藏夹。'],
     ['上次聊到哪了','回顾最新进展。说“查看详情”看原文。'],
     ['现在进度怎么样','查看当前任务状态。说“查看结果”取回当前会话的答复。'],
@@ -245,14 +253,19 @@ function helpPage() {
     ['/分支 2','下一条消息从该会话复制出独立分支。'],['/新建','保留上一段会话，准备开始新会话。'],['/项目 名称','切换到已配置的工作项目。']]))
     +panel('远程控制任务','terminal',rows([
       ['/状态　/动态','查看任务进度和最近执行的步骤。'],['/补充 先写测试','调整正在运行的任务。'],['/排队 内容','在当前任务后继续，最多 3 条。'],
-      ['/停止','停止并清空队列，已经执行的操作不会撤销。'],['/任务记录','查找当前项目的任务编号。'],['/结果 12 2','查看任务 12 的第 2 页。'],
+      ['/停止','普通任务请求停止并清空排队。桌面接续只停止等待，请到原会话核对。'],['/任务记录','查找当前项目的任务编号。'],['/结果 12 2','查看任务 12 的第 2 页。'],
     ]))
     +panel('使用提示','shield',`<p>QQ 和工作台共用一个目标会话。普通桥接按项目权限执行，桌面接续使用原会话的权限和工具。请等一端执行结束后再在另一端发消息。</p>
       <details><summary>在外面使用时要注意什么？</summary><p>电脑需保持开机联网，应用需保持运行。息屏不影响处理，休眠或退出工作台会断开连接。长任务的回复可能超过 QQ 的被动回复窗口，可说“查看结果”查询当前会话。</p></details>
       <details><summary>历史列表不完整怎么办？</summary><p>检查本机登录账号、历史范围和项目目录。已归档、临时、其他账号和云端独有会话不列入当前列表。先刷新再搜索。</p></details>
       <details><summary>在哪里管理所有设置？</summary><p>在左侧配置页统一调整，多个页面的修改可以一起保存。AppSecret使用 Windows 当前用户保护。目录及本机的历史正文请按私人数据保管。</p></details>`);
 }
+let savingSettings=false;
 function refreshButtons() {
+  if (savingSettings && $('saveButtons')) {
+    $('saveButtons').innerHTML=button('save','正在保存…','','primary','',true);
+    return;
+  }
   const emptyQQ=page==='qq' && !dirty && !config.hasSecret;
   if ($('saveButtons')) $('saveButtons').innerHTML = (dirty ? button('undo','撤销','','ghost'):'')+
     button('save',dirty?'保存更改':emptyQQ?'待配置':'已保存',emptyQQ?'':'check','primary','',!dirty);
@@ -265,7 +278,10 @@ function renderSettings() {
   const body = $('body');
   const fn = {qq:qqSettings,projects:projectSettings,codex:codexSettings,monitor:monitorPage,logs:logPage,help:helpPage}[page];
   if (!fn) return;
-  body.innerHTML = (state.invalid ? note(state.invalid,'error'):'') + fn();
+  const missing=state.unavailableProjects||[];
+  const repair=missing.length && settingPages.includes(page)
+    ? note('项目目录不可用 · '+missing.join('、')+'。在「项目与权限」中重新选择目录。QQ 凭据仍可单独测试。','warn'):'';
+  body.innerHTML = (state.invalid ? note(state.invalid,'error'):'') + repair + fn();
   if (page==='qq') {
     $('connection').innerHTML=connectionLabel();
     $('connection').className='statusLine';
@@ -292,7 +308,13 @@ function updatePage(old) {
     old.work?.desktopState!==state.work?.desktopState || old.work?.desktopIssue!==state.work?.desktopIssue)) {
     $('desktopPanel').innerHTML=desktopPanel();
   }
-  if (page==='monitor' && (netChange || JSON.stringify(state.work)!==JSON.stringify(old.work) || state.counts.lastOut!==old.counts.lastOut)) renderSettings();
+  if (page==='monitor') {
+    if (netChange || JSON.stringify(state.work)!==JSON.stringify(old.work)) renderSettings();
+    else if (JSON.stringify(state.counts)!==JSON.stringify(old.counts)) {
+      const values=[state.counts.received,state.counts.delivered,state.counts.failures];
+      $('body').querySelectorAll('.metrics strong').forEach((node,i)=>{node.textContent=String(values[i]);});
+    }
+  }
   if (page==='logs' && JSON.stringify(old.logs)!==JSON.stringify(state.logs)) renderSettings();
   updateClock();
 }
@@ -324,21 +346,37 @@ document.getElementById('body').addEventListener('input',e=>{
   }
 });
 async function saveAll() {
-  if (!dirty) return;
+  if (savingSettings || !dirty) return;
   if (pendingQQ() && !validateQQ(false)) return;
   if (info.confirmReset && !await modal('备份后重新配置','原设置无法读取。继续会把原文件备份到数据目录，再保存新配置。','备份并保存','取消')) return;
   if (!info.confirmReset && config.appId && draft.appId.trim()!==config.appId &&
     !await modal('切换机器人','新的 AppID 使用独立的绑定和历史。请重新填写对应密钥。','切换并保存','取消')) return;
   if (draft.sandbox==='workspace-write' && draft.workEnabled && (!config.workEnabled || config.sandbox!=='workspace-write' || JSON.stringify(config.projects)!==JSON.stringify(draft.projects)) &&
     !await modal('确认项目写入范围','QQ 主人可以通过 Codex 修改下列项目文件。\n\n'+draft.projects.map(p=>p.name+'    '+p.path).join('\n'),'允许并保存','取消')) return;
-  const data=await rpc('save',{draft,confirm:info.confirmReset});
+  if (draft.workEnabled && draft.localHistory && draft.historyScope==='all' &&
+      (!config.workEnabled || !config.localHistory || config.historyScope!=='all') &&
+      !await modal('扩大历史范围','QQ 将可以查看当前账号其他本地项目的标题、摘要和问答原文。桌面接续沿用各会话原有权限。','使用全部本地会话','取消')) return;
+  const submitted=structuredClone(draft);
+  savingSettings=true;
+  refreshButtons();
+  let data;
+  try { data=await rpc('save',{draft:submitted,confirm:info.confirmReset}); }
+  finally { savingSettings=false; refreshButtons(); }
+  // A slow reconnect must never replace edits made after Save was clicked.
+  const changes=Object.entries(draft).filter(([key,value])=>key!=='hasSecret' &&
+    JSON.stringify(value)!==JSON.stringify(submitted[key]));
   const keepDrafts=data.draft.appId===config.appId && data.draft.sandboxQQ===config.sandboxQQ && data.draft.localHistory && data.draft.workEnabled;
   resetQQCheck();
   applyInfo(data);
+  if (changes.length) {
+    for (const [key,value] of changes) draft[key]=value;
+    dirty=true;
+    host();
+  }
   clearBook(keepDrafts);
   if (page==='chats') go('chats'); else drawPage();
-  if (page==='qq') qqTutorial.afterSave();
-  nav(); net(); toast('设置已保存并应用');
+  if (page==='qq' && !dirty) qqTutorial.afterSave();
+  nav(); net(); toast(dirty?'先前的设置已保存，新编辑的内容仍待保存。':'设置已保存并应用');
 }
 const settingsActions = {
   ...qqTutorial.actions,
@@ -349,7 +387,10 @@ const settingsActions = {
   removeProject:value=>{draft.projects.splice(Number(value),1);markDirty();renderSettings();},
   useExample:()=>{
     if (draft.projects.some(p=>p.path===info.sampleDir)) return toast('示例目录已在列表中');
-    draft.projects.push({name:'示例',path:info.sampleDir});markDirty();renderSettings();
+    if (draft.projects.length>=20) return toast('最多配置 20 个项目，请先移除不用的目录。',true);
+    let name='示例';
+    for(let n=2;draft.projects.some(p=>p.name===name);n++) name='示例'+n;
+    draft.projects.push({name,path:info.sampleDir});markDirty();renderSettings();
   },
   folder:async value=>{
     const p=draft.projects[Number(value)];

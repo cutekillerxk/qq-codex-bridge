@@ -9,7 +9,7 @@ import { ActiveWriter } from '../src/rpc.ts';
 import { withinPeriod } from '../src/sessions.ts';
 
 const a = 'synthetic-12345678';
-const settings = settingsFrom({ appId: '1000001', projects: { 示例: sampleDir }, sandbox: 'workspace-write', localHistory: true }, { secret: a }, {});
+const settings = settingsFrom({ appId: '1000001', projects: { 示例: sampleDir }, sandbox: 'workspace-write', localHistory: true, historyScope:'all' }, { secret: a }, {});
 function fixture(t: TestContext, options: Partial<Settings> = {}, source?: Engine['detail']) {
   const rows: ThreadInfo[] = Array.from({ length: 16 }, (_, i) => ({
     id: 'id'+(i+1), title: '测试会话 '+(i+1), cwd: i === 1 ? appDir : sampleDir, preview: '学习会话切换',
@@ -895,6 +895,9 @@ test('切换期间的消息不会误投上一会话，摘要失败时原目标�
   assert.match(await h.send('不要误发'),/未执行/);
   end({active:false,turns:[]});await choosing;
   assert.doesNotMatch(await h.send('/切换 3'),/private error/);
+  assert.match(await h.send('不要误发到上一条'),/先选会话/);
+  assert.equal(h.tasks.length,0);
+  assert.match(await h.send('留在当前会话'),/测试会话 1/);
   await h.send('继续原会话');
   assert.equal(h.tasks.length,1);
   assert.equal(h.tasks[0].threadId,'id1');

@@ -4,7 +4,7 @@ import { samePath } from './rpc.ts';
 import { matchTopics, type Spoken, type HistoryPeriod } from './private-language.ts';
 
 const lifetime = 15 * 60_000;
-type Index = { at: number; items: ThreadInfo[]; page: number; query: string; heading?:string };
+type Index = { at: number; items: ThreadInfo[]; page: number; query: string; heading?:string; shown:Set<number> };
 type Reading = { at: number; item: ThreadInfo; n?: number; data: Conversation; page: number; before: (string | undefined)[] };
 type Actions = {
   favorites: () => ReadonlySet<string>;
@@ -57,19 +57,21 @@ export class Sessions {
   clear() { this.index = undefined; this.endPreview(); }
   endPreview() { this.reading=undefined; this.dismissPick(); }
   get choosing() { return !!this.index && Date.now()<this.pickUntil && Date.now()-this.index.at<=lifetime; }
+  get expiredPick() { return this.pickUntil>0 && !this.choosing; }
   dismissPick() { this.pickUntil=0; }
   private redact(text: string) { return clean(text, [this.settings.secret]); }
   check() {
     if (!this.settings.localHistory) throw new PublicError('本机尚未允许查看历史会话。请在电脑的「项目与权限」中开启会话历史。');
   }
-  async catalog(refresh = false) {
+  async catalog(refresh = false, onlyId?: string) {
     this.check();
     const cwd = this.actions.cwd();
-    const rows = this.engine.library ? await this.engine.library(cwd, refresh) : await this.engine.list(cwd);
+    const rows = this.engine.library ? await this.engine.library(cwd, refresh, onlyId) : await this.engine.list(cwd);
     const threads: ThreadInfo[] = [];
     const running = this.actions.running();
     const favorites = this.actions.favorites();
     for (const row of rows) {
+      if (onlyId && row.id !== onlyId) continue;
       const dir = row.cwd || cwd;
       const name = Object.keys(this.settings.projects).find(key => samePath(this.settings.projects[key], dir));
       if (!name && this.settings.historyScope === 'projects') continue;
@@ -84,7 +86,7 @@ export class Sessions {
     return threads;
   }
   async find(id: string, refresh = false, expectedCwd?: string): Promise<ThreadInfo> {
-    const row = (await this.catalog(refresh)).find(it => it.id === id);
+    const row = (await this.catalog(refresh,id)).find(it => it.id === id);
     if (!row) throw new PublicError('会话已移出当前范围或已归档。发 /历史 重新查看。');
     if (expectedCwd && !samePath(expectedCwd, row.cwd!)) throw new PublicError('会话所在目录已改变。发 /历史 重新查看。');
     return row;
@@ -126,7 +128,7 @@ export class Sessions {
     const index = this.index;
     if (/^#?\d+$/.test(arg)) {
       const n = Number(arg.replace(/^#/, ''));
-      if (!index || Date.now() - index.at > lifetime || !index.items[n - 1]) {
+      if (!index || Date.now() - index.at > lifetime || !index.items[n - 1] || !index.shown.has(n)) {
         throw new PublicError('请先发 /历史 或 /搜索 关键词，再于 15 分钟内使用列表中的序号。');
       }
       return { item: index.items[n - 1], n };
@@ -142,9 +144,16 @@ export class Sessions {
     const index = this.index;
     if (!index || Date.now() - index.at > lifetime) return this.friendly?'还没有可用的列表。说“查看历史会话”就能重新选择。':'序号已过期。请发 /历史 刷新列表。';
     this.reading = undefined;
-    if (page >= 1 && page <= Math.ceil(index.items.length / listSize)) index.page = page;
+    const validPage=page>=1 && page<=Math.ceil(index.items.length/listSize);
     const render=(rows:(ThreadInfo|undefined)[])=>{
-      if (rows.length && page===index.page) this.pickUntil=Date.now()+120_000;
+      if (validPage) {
+        index.page=page;
+        const offset=(page-1)*listSize;
+        // Keep previously displayed numbers tied to the original ID and cwd.
+        // find() can then report a move or archive without reading its text.
+        for (let i=offset;i<offset+listSize;i++) if (rows[i]) index.shown.add(i+1);
+        this.pickUntil=Date.now()+120_000;
+      }
       return listText(rows, page, this.actions.current(), index.query, this.actions.desktop(), this.friendly, index.heading);
     };
     if (justLoaded) return render(index.items);
@@ -171,15 +180,15 @@ export class Sessions {
     if (n) this.pickUntil=Date.now()+120_000;
     return pages[position - 1] || '本段共 ' + pages.length + ' 页。发 /详情 ' + (n ?? '') + ' 重新查看。';
   }
-  async command(name: string, arg: string, committed?: (id:string)=>void, spoken?:Spoken) {
+  async command(name: string, arg: string,  spoken?:Spoken) {
     this.check();
     if (this.browsing) return '正在读取上一条会话请求，请稍后再试。';
     this.browsing = true;
     this.friendly=!!spoken;
-    try { return this.redact(await this.navigate(name, arg, committed,spoken)); }
+    try { return this.redact(await this.navigate(name, arg, spoken)); }
     finally { this.browsing = this.friendly = false; }
   }
-  private async navigate(name: string, arg: string, committed?: (id:string)=>void,spoken?:Spoken): Promise<string> {
+  private async navigate(name: string, arg: string, spoken?:Spoken): Promise<string> {
     if (name==='/收藏夹') {name='/历史';spoken={name:'/历史',favorites:true};}
     if (['/历史', '/会话', '/历史会话', '/会话列表', '/sessions', '/搜索', '/查找', '/最近'].includes(name)) {
       const search = name === '/搜索' || name === '/查找';
@@ -194,7 +203,7 @@ export class Sessions {
         !key || [t.title, threadProject(t), t.preview].some(v => v?.toLowerCase().includes(key)));
       const label=[spoken?.favorites?'收藏':spoken?.period,spoken?.project,query].filter(Boolean).join(' · ');
       const heading=spoken?.favorites?'我的收藏':spoken?.period && !query?spoken.period+'的会话':undefined;
-      this.index = { items, at: Date.now(), page: 1, query:label, heading };
+      this.index = { items, at: Date.now(), page: 1, query:label, heading, shown:new Set() };
       if (spoken?.favorites && !items.length) {
         this.endPreview();
         return '收藏夹里还没有可用会话。切换后说“收藏当前会话”，或打开历史列表说“收藏第三个”。';
@@ -231,7 +240,6 @@ export class Sessions {
     if (name==='/收藏' || name==='/取消收藏') return this.favorite(target.id,name==='/收藏',target.cwd);
     if (name === '/切换' || name === '/接续' || name === '/分支') {
       const result = await this.actions.choose(target.id, name === '/分支', target.cwd,spoken);
-      committed?.(target.id);
       this.reading = undefined;
       return result;
     }
@@ -263,7 +271,7 @@ export class Sessions {
       if (matches.unique) return {item:matches.rows[0]};
       // Retain only the new numbered choices. No pending work is dispatched
       // when a name is ambiguous, even if text followed the topic.
-      this.index={at:Date.now(),items:matches.rows,page:1,query};
+      this.index={at:Date.now(),items:matches.rows,page:1,query,shown:new Set()};
       this.reading=undefined;
       const hint=matches.rows.length>1?'找到了几条相关会话，你想继续哪条？':
         matches.rows.length?'这条可能相关，请选一下。':'没有切换会话。';
@@ -286,7 +294,7 @@ export class Sessions {
       const offset=(index.page-1)*listSize;
       const pos=Number(intent.arg);
       const n=intent.by==='position' && pos<=listSize ? offset+pos : pos;
-      if (pos<1 || n<=offset || n>offset+listSize || !index.items[n-1]) {
+      if (pos<1 || n<=offset || n>offset+listSize || !index.items[n-1] || !index.shown.has(n)) {
         this.pickUntil=Date.now()+120_000;
         return '这一页没有这个选项，请按刚才显示的编号选择。也可以说“返回列表”。';
       }

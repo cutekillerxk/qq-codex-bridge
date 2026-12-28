@@ -10,7 +10,7 @@
   },
   "sandbox": "read-only",
   "localHistory": false,
-  "historyScope": "all",
+  "historyScope": "projects",
   "autoConnect": true,
   "autoDesktop": false,
   "minimizeToTray": true,

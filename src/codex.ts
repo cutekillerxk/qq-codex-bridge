@@ -2,7 +2,7 @@ import { rmdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { clean, PublicError, trimTo, type Engine, type Sandbox, type Settings, type Task, type ThreadInfo } from './core.ts';
-import { findCodex, MissingBridgeProfile, Rpc, samePath, type Transport } from './rpc.ts';
+import { findCodex, InvalidParams, MissingBridgeProfile, Rpc, samePath, type Transport } from './rpc.ts';
 import { workspaceProfile, type WorkspaceProfile } from './permissions.ts';
 import { sampleDir } from './config.ts';
 import { dialogue, displayTitle, type StoredTurn } from './history.ts';
@@ -157,6 +157,7 @@ export function runTurn(rpc: Transport, threadId: string, task: Task, isolated =
         if (final) answer = final;
       }
       if (name === 'turn/completed' && turn) {
+        if (turn.status === 'interrupted') task.onStopConfirmed?.('stopped');
         if (signal.aborted || turn.status === 'interrupted') return finish(cancelled());
         if (turn.status !== 'completed') return finish(new PublicError('本轮 Codex 未完成，请检查 CLI 的登录、额度、模型及网络状态。'));
         const result = finalMessage(turn.items ?? []) || answer;
@@ -197,21 +198,34 @@ export async function saveDesktopAccess(rpc: Transport, threadId: string, restor
   }, 6000);
 }
 
+function recoveryFailure(task:Task,failure:unknown):never {
+  const note='桌面续聊权限也未能保存。请先核对原会话，再发 /修复续聊，不要重复提交任务。';
+  task.onRecoveryIssue?.(note);
+  const original=failure instanceof PublicError?failure.message:'本轮 Codex 未完成。';
+  throw new PublicError(original+'\n'+note);
+}
+
 export async function runWorkspaceTurn(rpc: Transport, threadId: string, task: Task, profile?: WorkspaceProfile) {
-  let note = '';
-  let result: string;
+  let result: string|undefined;
+  let failure: unknown;
   try {
-    result = await runTurn(rpc, threadId, task, false, profile);
-  } finally {
-    // Also release the transient profile on failure and on /停止. Never replay a turn
-    // or replace its error just because persisting desktop settings failed.
-    try { await saveDesktopAccess(rpc, threadId, task.chatOnly ? task.cwd : undefined); }
-    catch {
-      note = '\n\n' + desktopNote;
-      console.warn('未能保存桌面续聊权限，原任务不会重跑。可在 QQ 私聊发 /修复续聊。');
+    // The temporary profile is already installed by this point. A failed
+    // database bind must still restore it, without starting a model turn.
+    if (!task.signal.aborted) {
+      try { task.onThread?.(threadId); }
+      catch { throw new PublicError('无法记录目标会话，任务未提交。请检查本机数据目录和磁盘空间。'); }
     }
+    result = await runTurn(rpc, threadId, task, false, profile);
   }
-  return result + note;
+  catch (error) { failure=error; }
+  try { await saveDesktopAccess(rpc, threadId, task.chatOnly ? task.cwd : undefined); }
+  catch {
+    if (result===undefined) recoveryFailure(task,failure);
+    task.onRecoveryIssue?.(desktopNote);
+    return result+'\n\n'+desktopNote;
+  }
+  if (result===undefined) throw failure;
+  return result;
 }
 
 export class Codex implements Engine {
@@ -299,7 +313,8 @@ export class Codex implements Engine {
 
   private reader?: Promise<Rpc>;
   private keepReader = false;
-  private catalog?: { at: number; rows: Promise<ThreadInfo[]> };
+  private catalog?: { at: number; rows: Promise<ThreadInfo[]>; pending: boolean };
+  private filterById = true;
 
   keepHistoryOpen(notify?:()=>void) {
     this.keepReader = true;
@@ -340,7 +355,7 @@ export class Codex implements Engine {
     }
   }
 
-  private async fetchLibrary(cwd?: string) {
+  private async fetchLibrary(cwd?: string, onlyId?: string) {
     return this.indexRequest(async rpc => {
       const rows = new Map<string, ThreadInfo>();
       // CLI releases differ in how they index the desktop source. Use both interactive
@@ -349,11 +364,23 @@ export class Codex implements Engine {
         let cursor: string | undefined;
         const seen = new Set<string>();
         do {
-          const res: { data: Thread[]; nextCursor?: string } = await rpc.request('thread/list', {
+          const params = {
             cwd, limit: 100, sortKey: 'updated_at', archived: false, currentAccountOnly: true,
             modelProviders: [], sourceKinds, cursor, useStateDbOnly: true,
-          });
+          };
+          type Page = { data: Thread[]; nextCursor?: string };
+          let res: Page;
+          if (onlyId && this.filterById) {
+            try { res = await rpc.request<Page>('thread/list',{...params,includedThreadIds:[onlyId]}); }
+            catch (error) {
+              // Old readers can reject this filter. Keep all visibility filters on retry.
+              if (!(error instanceof InvalidParams)) throw error;
+              this.filterById=false;
+              res=await rpc.request<Page>('thread/list',params);
+            }
+          } else res = await rpc.request<Page>('thread/list',params);
           for (const t of res.data) {
+            if (onlyId && t.id!==onlyId) continue;
             if (!t.id || !t.cwd || !isAbsolute(t.cwd) || t.ephemeral || t.parentThreadId || t.attachedToThreadId ||
                 (cwd && !samePath(t.cwd, cwd)) || rows.has(t.id)) continue;
             rows.set(t.id, {
@@ -365,6 +392,7 @@ export class Codex implements Engine {
               active: t.status?.type === 'active', updated: t.updatedAt * 1000, model: t.model ?? undefined,
             });
           }
+          if (onlyId && rows.has(onlyId)) return [rows.get(onlyId)!];
           cursor = res.nextCursor;
           if (!cursor || seen.has(cursor)) break;
           seen.add(cursor);
@@ -374,11 +402,14 @@ export class Codex implements Engine {
     });
   }
   async list(cwd: string) { return this.fetchLibrary(cwd); }
-  async library(_cwd: string, refresh = false) {
-    if (!refresh && this.catalog && Date.now() - this.catalog.at < 20_000) return this.catalog.rows;
-    const cache = this.catalog = { at: Date.now(), rows: this.fetchLibrary() };
+  async library(_cwd: string, refresh = false, onlyId?: string) {
+    // Never authorize a send from the list cache or a lookup begun for another caller.
+    if (onlyId) return this.fetchLibrary(undefined,onlyId);
+    if (this.catalog && (this.catalog.pending || !refresh && Date.now()-this.catalog.at<20_000)) return this.catalog.rows;
+    const cache: NonNullable<typeof this.catalog> = this.catalog = { at: Date.now(), rows: this.fetchLibrary(), pending:true };
     try { return await cache.rows; }
     catch (e) { if (cache === this.catalog) this.catalog = undefined; throw e; }
+    finally { cache.pending=false; }
   }
   // The visible workbench can notice changes from the native app without
   // polling every conversation or requesting the selected conversation's body.
@@ -446,14 +477,14 @@ export class Codex implements Engine {
         c.thread = await this.checkThread(rpc, cwd, id);
         verifyContext(c, cwd, sandbox, isolated, profile, true);
       } catch (err) {
-        await saveDesktopAccess(rpc, id, cwd).catch(() => {});
+        await saveDesktopAccess(rpc, id, cwd).catch(() => recoveryFailure(task,err));
         throw err;
       }
     } else {
       try { verifyContext(c, cwd, sandbox, isolated, profile); }
       catch (err) {
         if (profile && c.thread.id && samePath(c.thread.cwd, cwd) && c.activePermissionProfile?.id === profile.id) {
-          await saveDesktopAccess(rpc, c.thread.id).catch(() => {});
+          await saveDesktopAccess(rpc, c.thread.id).catch(() => recoveryFailure(task,err));
         }
         throw err;
       }
@@ -478,7 +509,6 @@ export class Codex implements Engine {
     const { rpc } = await this.connect(task.chatOnly ? sampleDir : task.cwd, !!task.chatOnly, task.signal, profile);
     try {
       const context = await this.open(rpc, task, false, false, profile);
-      if (!task.signal.aborted) task.onThread?.(context.thread.id);
       // Even a stop arriving in the resume response must go through cleanup.
       return await runWorkspaceTurn(rpc, context.thread.id, task, profile);
     } finally { this.catalog = undefined; rpc.close(); }

@@ -47,7 +47,7 @@ $files = @(
     'docs/qq-bot-setup.md', 'docs/images/first-guide.png', 'docs/images/first-credentials.png', 'docs/images/qq-settings.svg', 'docs/images/first-pair.png', 'docs/images/first-projects.png', 'docs/images/first-desktop.png',
     'docs/images/chats.png', 'docs/images/onboarding.png', 'docs/配置与排错.md', 'docs/开发与验收.md', 'docs/架构复盘.md', 'package.json', 'package-lock.json', 'sample-project/验收.txt',
     'src/desktop.ts', 'src/desktop-config.ts', 'src/desktop-link.ts', 'src/history.ts', 'src/sessions.ts', 'src/private-language.ts',
-    'src/bridge.ts', 'src/codex.ts', 'src/config.ts', 'src/core.ts',
+    'src/bridge.ts', 'src/codex.ts', 'src/config.ts', 'src/core.ts', 'src/project-target.ts', 'src/task-scheduler.ts',
     'src/permissions.ts', 'src/qq.ts', 'src/rpc.ts', 'src/store.ts', 'src/work.ts'
 )
 foreach ($name in $files) { Add-ReleaseFile $name }

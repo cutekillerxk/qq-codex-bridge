@@ -1,31 +1,32 @@
 import { realpathSync } from 'node:fs';
-import { clean, digest, duration, pages, problem, PublicError, stamp, trimTo, type Engine, type Reply, type Settings, type Task } from './core.ts';
-import { outline, threadProject, displayTitle } from './history.ts';
+import { clean, digest, duration, pages, problem, PublicError, stamp, trimTo, type Engine, type Reply, type Settings, type Task, type ThreadInfo } from './core.ts';
+import { ProjectTarget, chooseProjectHint, type ProjectView } from './project-target.ts';
+import { outline, displayTitle } from './history.ts';
 import { Sessions, browseCommands } from './sessions.ts';
 import { ActiveWriter, samePath } from './rpc.ts';
 import { unavailable } from './desktop-link.ts';
 import { Store, type Job } from './store.ts';
 import { quickHelp, spoken, type Spoken } from './private-language.ts';
 
-type Current = {
-  id: number; started: number; stage: string; progress?: string; controller: AbortController;
-  activity: string[]; threadId?: string;
-  steer?: (text: string) => Promise<void>; reason?: string;
-};
-type Next = { text: string; reply: Reply; acknowledged?: boolean };
-type Destination = { id:string; cwd:string; desktop:boolean; revision:number };
-type Change = { ready:Promise<Destination|undefined>; waiting:boolean; cancelled:boolean };
-type Selected = { id: string; fork?: boolean; title?: string; desktopSource?: boolean; bridgeSource?: boolean; ordinary?: boolean; fromHistory?: boolean };
-type Outside = { cwd: string; project: string };
-const labels = { running: '运行中', interrupted: '意外中断', completed: '完成', cancelled: '已停止', failed: '失败' };
+import { TaskScheduler, jobLabel, type Current, type Next } from './task-scheduler.ts';
 
+type Destination = { id?:string; cwd:string; desktop:boolean; fork:boolean; revision:number };
+type Choice = { item:ThreadInfo; fork:boolean; offer:boolean };
+type Change = {
+  ready:Promise<Destination|undefined>; waiting:boolean; cancelled:boolean; allowFollow:boolean; commit?:()=>Destination;
+};
+const ordinalReply=/^(?:第|#)?[零〇一二两三四五六七八九十百0-9]{1,6}(?:个|条|项|号)?$/;
+const changing=(name:string)=>['/切换','/接续','/分支'].includes(name);
+const projectCommand=(name:string)=>name==='/项目' || name==='/project';
+const newCommand=(name:string)=>['/新建','/新对话','/new'].includes(name);
 export class Work {
   private settings: Settings;
   private store: Store;
   private engine: Engine;
-  private active?: Current;
-  private queue: Next[] = [];
-  private project: string;
+  private scheduler: TaskScheduler;
+  private get active() { return this.scheduler.active; }
+  private get queue() { return this.scheduler.queue; }
+  private target: ProjectTarget;
   readonly sessions: Sessions;
   private closed = false;
   private repairing = false;
@@ -42,11 +43,15 @@ export class Work {
     this.settings = settings;
     this.store = store;
     this.engine = engine;
-    const last = store.get<string>('project');
-    this.project = last && Object.hasOwn(settings.projects, last) ? last : Object.keys(settings.projects)[0];
+    this.target = new ProjectTarget(settings,store);
+    this.scheduler = new TaskScheduler(store,settings.timeoutMs,{
+      target:()=>({scope:this.scope,thread:this.selected?.fork?undefined:this.selected?.id,revision:this.revision,desktop:this.viaDesktop,intro:this.intro}),
+      redact:text=>this.redact(text), format:job=>this.formatResult(job,1),
+      perform:(task,text)=>this.perform(task,text),
+    });
     this.sessions = new Sessions(settings, engine, {
       cwd: () => this.cwd, current: () => this.closed ? undefined : this.selected?.id,
-      previous: () => this.store.get<{id:string;cwd:string}>(this.previousKey),
+      previous: () => this.target.previous,
       favorites: () => this.favorites(),
       setFavorite: (id,enabled) => {
         if (this.closed) throw new PublicError('工作台已关闭。');
@@ -57,7 +62,7 @@ export class Work {
         this.favoriteRevision++;
       },
       desktop: () => this.viaDesktop,
-      choose: (id, fork, expectedCwd, intent) => this.choose(id, fork, expectedCwd,intent),
+      choose: (id, fork, expectedCwd, intent) => this.prepareChoice(id, fork, expectedCwd,intent),
       running: () => {
         if (!this.closed && this.active?.threadId) return { id: this.active.threadId, started: this.active.started };
       },
@@ -70,14 +75,7 @@ export class Work {
         }
       },
     });
-    const previous = this.outside;
-    if (previous) {
-      const project = Object.keys(settings.projects).find(k => samePath(previous.cwd, settings.projects[k]));
-      if (project) this.setProject(project);
-    } else store.drop(this.outsideKey);
   }
-  private get outsideKey() { return 'outside:' + this.store.get<string>('owner'); }
-  private get previousKey() { return 'previous:' + this.store.get<string>('owner'); }
   // Persist only the unresolved selection flag, never a pending message body.
   // After a restart, an old number cannot become a task in the previous chat.
   private get selectionKey() { return 'needsSelection:' + this.store.get<string>('owner'); }
@@ -89,25 +87,12 @@ export class Work {
   }
   private get favoriteKey() { return 'favorites:' + this.store.get<string>('owner'); }
   private favorites() { return new Set(this.store.get<string[]>(this.favoriteKey) ?? []); }
-  private rememberCurrent(nextId?:string) {
-    const old=this.selected;
-    if (this.settings.localHistory && old && !old.fork && old.id!==nextId) {
-      this.store.put(this.previousKey,{id:old.id,cwd:this.cwd});
-    }
-  }
-  private get outside() {
-    if (this.settings.localHistory && this.settings.historyScope === 'all') return this.store.get<Outside>(this.outsideKey);
-  }
-  private get cwd() { return this.outside?.cwd ?? this.settings.projects[this.project]; }
-  private get scope() { return digest(this.store.get<string>('owner') + '\0' + this.cwd); }
-  private get threadKey() { return 'thread:' + this.scope; }
-  private get selected() {
-    const saved=this.store.get<Selected>(this.threadKey);
-    // Keep the owner's new QQ conversation usable with history disabled, but
-    // do not bring back a previously selected history item or fork that way.
-    if (saved && !this.settings.localHistory && (saved.fromHistory || saved.fork || !saved.bridgeSource)) return;
-    return saved;
-  }
+  private get outside() { return this.target.outside; }
+  private get cwd() { return this.target.cwd; }
+  private get scope() { return this.target.scope; }
+  private get threadKey() { return this.target.threadKey; }
+  private get selected() { return this.target.selected; }
+  private get project() { return this.target.blocked ? '待选择项目' : this.target.project; }
   private redact(text: string) { return clean(text, [this.settings.secret]); }
   private get automatic() { return this.settings.autoDesktop && this.settings.localHistory && !!this.engine.desktop?.available; }
   private get viaDesktop() {
@@ -116,26 +101,20 @@ export class Work {
   }
   private get mode() { return this.viaDesktop ? 'Codex 桌面端原权限' : this.outside ? '仅对话' : this.settings.sandbox === 'read-only' ? '只读' : '允许工作区写入'; }
   private get intro() { return `项目 ${this.outside?.project ?? this.project} · ${this.mode}`; }
-  get busy() { return !!this.active || this.switching || this.repairing; }
+  get busy() { return !!this.active || this.switching || this.repairing || !!this.change; }
 
   snapshot() {
     const a = this.active;
-    return { project: this.outside?.project ?? this.project, cwd: this.cwd, mode: this.mode,
+    return { storageIssue:this.scheduler.issue, needsProject:this.target.blocked,
+      needsSelection:!this.target.blocked && !this.change && this.needsSelection,
+      project: this.outside?.project ?? this.project, cwd: this.cwd, mode: this.mode,
       favoriteRevision:this.favoriteRevision,
       desktopAvailable: !!this.engine.desktop?.available, viaDesktop: this.viaDesktop, autoDesktop:this.automatic,
       desktopState:this.engine.desktop?.state, desktopIssue:this.engine.desktop?.issue,
       selected: this.selected, busy: this.busy, queue: this.queue.length, active: a && {
         id: a.id, started: a.started, stage: a.reason ? '正在停止' : a.stage,
         progress: a.progress, activity: a.activity, canSteer: !!a.steer && !a.reason,
-      }, recent: this.store.recent(this.scope).map(j => ({ id: j.id, state: labels[j.state], status: j.state, at: j.created })) };
-  }
-
-  private setProject(name: string) {
-    if (!Object.hasOwn(this.settings.projects, name)) throw new PublicError('请在电脑端选择已配置的项目。');
-    this.clearDesktop();
-    this.project = name;
-    this.store.drop(this.outsideKey);
-    this.store.put('project', name);
+      }, recent: this.store.recent(this.scope).map(j => ({ id: j.id, state: jobLabel(j), status:j.state, at:j.created, delivery:j.delivery, recovery:j.recovery, source:this.jobSource(j) })) };
   }
 
   private clearDesktop() {
@@ -146,12 +125,11 @@ export class Work {
     this.sessions.endPreview();
   }
 
-  private offerDesktop() {
-    const selected = this.selected;
+  private offerDesktop(selected=this.selected, commit=true) {
     if (!selected || selected.fork) return '请先用 /切换 选择要接续的原会话。';
     if (!this.engine.desktop?.available) return unavailable;
     if (this.automatic) return '如需交给桌面端，请发 /桌面接续，沿用原会话权限和工具。';
-    this.desktopOffer = selected.id;
+    if (commit) this.desktopOffer = selected.id;
     return '如需在 Codex 桌面端继续，发 /桌面接续 确认。将沿用原会话的权限与工具，可能读写文件。切换或重启后关闭。';
   }
 
@@ -181,8 +159,25 @@ export class Work {
     } finally { this.switching = false; }
   }
 
-  async choose(id: string, fork = false, expectedCwd?: string, intent?:Spoken) {
-    if (this.closed || this.busy) throw new PublicError(intent?'任务运行时不能更换会话，请等本轮结束再选。':'任务运行时不能更换会话，请等本轮结束或发 /停止。');
+  async choose(id:string, fork=false, expectedCwd?:string) {
+    if (this.change) throw new PublicError('QQ 正在切换会话，请等摘要送达再操作。');
+    return this.prepareChoice(id,fork,expectedCwd);
+  }
+
+  private applyChoice({item,fork,offer}:Choice):Destination {
+    this.target.select(item,fork);
+    this.clearDesktop();
+    if (offer) this.desktopOffer=item.id;
+    return this.destination();
+  }
+
+  private destination():Destination {
+    const selected=this.selected;
+    return {id:selected?.id,cwd:this.cwd,desktop:this.viaDesktop,fork:!!selected?.fork,revision:this.revision};
+  }
+
+  private async prepareChoice(id:string, fork:boolean, expectedCwd?:string, intent?:Spoken) {
+    if (this.closed || this.active || this.switching || this.repairing) throw new PublicError(intent?'任务运行时不能更换会话，请等本轮结束再选。':'任务运行时不能更换会话，请等本轮结束或发 /停止。');
     this.switching = true;
     try {
       const item = await this.sessions.find(id, true, expectedCwd);
@@ -192,23 +187,23 @@ export class Work {
       if (direct) await this.engine.desktop!.check(item.id, item.cwd!);
       if (this.closed) throw new PublicError('应用正在关闭。');
       if (this.change?.cancelled) throw new PublicError('已取消这次切换，正文未发送。');
-      this.rememberCurrent(item.id);
-      this.clearDesktop();
-      if (item.chatOnly) this.store.put(this.outsideKey, { cwd: item.cwd, project: threadProject(item) });
-      else this.setProject(item.project!);
-      this.store.put(this.threadKey, { id: item.id, title: item.title, fork, fromHistory:true,
-        desktopSource:item.desktopSource, bridgeSource:item.bridgeSource });
+      const mode=direct?'Codex 桌面端原权限':item.chatOnly?'仅对话':
+        this.settings.sandbox==='read-only'?'只读':'允许工作区写入';
+      const intro='项目 '+item.project+' · '+mode;
+      const choice={item,fork,offer:!!(!intent && !fork && item.desktopSource && this.engine.desktop?.available && !direct)};
+      if (this.change) this.change.commit=()=>this.applyChoice(choice);
+      else this.applyChoice(choice);
       if (intent) {
         const route=direct?'已自动接续桌面原会话，沿用原权限。':
           item.bridgeSource && this.automatic?'若已在桌面打开，将沿用桌面权限。':'';
-        return this.redact(['已切换到「'+trimTo(item.title,85)+'」',this.intro,
+        return this.redact(['已切换到「'+trimTo(item.title,85)+'」',intro,
           outline(item,content),route+(intent.task?'收到你的要求了。':'直接发消息就能接着聊。')].filter(Boolean).join('\n'));
       }
-      return this.redact([`已${fork ? '选择分支起点' : '切换到'}「${trimTo(item.title, 85)}」`, this.intro,
+      return this.redact([`已${fork ? '选择分支起点' : '切换到'}「${trimTo(item.title, 85)}」`, intro,
         outline(item, content), fork ? '发下一条消息会创建副本，原会话保留。'
           : direct ? '已自动接续桌面原会话。直接发消息即可，沿用原权限和工具。/详情 看原文 · /退出接续 用工作台权限。'
           : item.desktopSource && this.engine.desktop?.available
-            ? '桌面端创建的会话。若仍在桌面打开，普通桥接可能无法接手。\n' + this.offerDesktop() + '\n/详情 查看原文。'
+            ? '桌面端创建的会话。若仍在桌面打开，普通桥接可能无法接手。\n' + this.offerDesktop({id:item.id},false) + '\n/详情 查看原文。'
             : item.bridgeSource && this.automatic
               ? '直接发消息即可。若原会话被桌面端占用，将自动接续并沿用桌面权限。/详情 看原文。'
             : '直接发消息即可继续。/详情 查看原文。' + (item.chatOnly ? '\n如需通过工作台操作文件，请先添加项目。' : ''),
@@ -216,33 +211,37 @@ export class Work {
     } finally { this.switching = false; }
   }
 
-  stop(reason = '已请求停止，已经执行的变更不会回滚。') {
-    this.queue.length = 0;
-    if (this.active) {
-      this.active.reason = reason;
-      this.active.controller.abort();
-    }
-  }
+  stop(reason?:string) { this.scheduler.stop(reason); }
   close() { this.closed = true; this.stop('桥接程序正在退出。'); }
+
+  private jobSource(job:Pick<Job,'thread_key'>) {
+    if (!job.thread_key) return '未记录会话';
+    const selected=this.selected;
+    return selected && !selected.fork && digest(selected.id)===job.thread_key ? '当前会话' : '其他会话';
+  }
 
   private latestJob() {
     const selected=this.selected;
     return selected && !selected.fork ? this.store.threadJob(this.scope,selected.id) : undefined;
   }
 
-  private status(friendly=false) {
+  private status(friendly=false,project?:ProjectView) {
+    if (!project && this.target.blocked) return chooseProjectHint;
     const a = this.active;
-    const selected = this.selected;
+    const selected = project ? project.selected : this.selected;
+    const intro=project ? this.projectIntro(project) : this.intro;
     const session = !selected ? '下一条消息会新建会话' : (selected.fork ? '下一轮会分支自 ' : '会话 ') +
       (selected.title ? '「' + trimTo(selected.title, 85) + '」' : selected.id.slice(0, 8));
-    const last = friendly ? this.latestJob() : this.store.job(this.scope);
+    const last = friendly ? this.latestJob() : this.store.job(project?.scope??this.scope);
     const progress = a?.progress ? '\n' + a.progress : '';
     const state = a ? `#${a.id} ${a.reason ? '正在停止' : a.stage} · ${duration(Date.now() - a.started)}${progress}\n排队 ${this.queue.length} 条`
-      : '空闲' + (last ? ` · 最近 #${last.id} ${labels[last.state]}`+(friendly?'，说“查看结果”可回看':'，发 /结果 查看') : '');
+      : '空闲' + (last ? ` · 最近 #${last.id} ${jobLabel(last)}`+(friendly?'，说“查看结果”可回看':'，发 /结果 查看') : '');
     const connection = this.engine.desktop?.state;
     const link = this.automatic && connection ? '\n桌面自动接续 · ' +
       ({ready:'已连接',connecting:'连接中',offline:'使用时重连',error:'连接异常，请检查工作台'}[connection]) : '';
-    return `${this.intro}\n${state}\n${session}${link}` + (this.settings.localHistory ? (friendly?'\n可以说“查看历史会话”或“上次聊到哪了”。':'\n/历史 选择会话 · /上下文 看摘要') : '');
+    const prompt=this.needsSelection && !this.change ? '\nQQ 正在等待选择。请重新选择，或说“留在当前会话”。'
+      : this.settings.localHistory ? (friendly?'\n可以说“查看历史会话”或“上次聊到哪了”。':'\n/历史 选择会话 · /上下文 看摘要') : '';
+    return `${intro}\n${state}\n${session}${link}${prompt}`;
   }
 
   privateMessage(name:string,arg:string,raw:string,reply:Reply) {
@@ -257,20 +256,29 @@ export class Work {
       const title=this.selected?.title;
       return reply('本次没有切换，也没有发送任务。'+(title?'当前是「'+trimTo(title,85)+'」。':''));
     }
-    if (this.needsSelection && !intent && !name.startsWith('/')) {
+    if (this.target.blocked && !intent && !name.startsWith('/')) return reply(chooseProjectHint);
+    if (!this.change && this.needsSelection && !intent && (!name.startsWith('/') || ['/任务','/ask','/排队'].includes(name))) {
       return reply('还有一条会话选择没完成，这条消息没有发给 Codex。请先选会话，或说“留在当前会话”后再发。');
+    }
+    if (!intent && this.sessions.expiredPick && ordinalReply.test(raw.normalize('NFKC'))) {
+      this.needsSelection=true;
+      return reply('快捷编号已过期，正文没有发送。请说“切换到第二个”等明确要求，或重新查看历史会话。');
     }
     if (!this.readingReply) this.sessions.dismissPick();
     if (intent?.name==='/口语帮助') return reply(quickHelp);
-    return intent ? this.handle(intent.name,intent.arg||'',raw,reply,intent) : this.handle(name,arg,raw,reply);
+    return this.handle(intent?.name??name,intent?intent.arg??'':arg,raw,reply,intent,'qq');
   }
 
-  private formatResult(job:Job,index:number) {
+  private formatResult(job:Job,index:number,project=false) {
     if (job.state==='running') return '任务尚在运行中。可以问“现在进度怎么样”。';
     const chunks=pages(job.result);
     if (index<1 || index>chunks.length) return `共 ${chunks.length} 页，请发 /结果 ${job.id} 1。`;
     const elapsed=duration((job.finished ?? Date.now())-job.created);
-    return this.resultText(`#${job.id} ${labels[job.state]} · ${elapsed}`,chunks,index);
+    const scope=project?' · 项目记录（'+this.jobSource(job)+'）':'';
+    const delivery=job.delivery==='failed'?' · QQ 回传失败':job.delivery==='expired'?' · 回复窗口已过':
+      job.delivery==='unknown'?' · QQ 回执待核对':'';
+    const recovery=job.recovery?' · 待修复续聊（/修复续聊）':'';
+    return this.resultText('#'+job.id+' '+jobLabel(job)+' · '+elapsed+scope+delivery+recovery,chunks,index);
   }
 
   // The local reader has a scrollable dialog. It must not replace a QQ
@@ -280,7 +288,7 @@ export class Work {
     const job=this.store.job(this.scope,Number(id));
     if (!job) throw new PublicError('当前项目没有这条任务记录。');
     if (job.state==='running') return '任务还在运行，请稍后再查看。';
-    return '#'+job.id+' '+labels[job.state]+' · '+duration((job.finished??Date.now())-job.created)
+    return '#'+job.id+' '+jobLabel(job)+' · '+duration((job.finished??Date.now())-job.created)
       +'\n'+this.redact(job.result||'（无文字）');
   }
 
@@ -320,17 +328,77 @@ export class Work {
 
   private matches(dest:Destination) {
     return !this.closed && !this.busy && !this.change && this.selected?.id===dest.id &&
-      !this.selected.fork && samePath(dest.cwd,this.cwd) && this.viaDesktop===dest.desktop && this.revision===dest.revision;
+      !!this.selected?.fork===dest.fork && samePath(dest.cwd,this.cwd) && this.viaDesktop===dest.desktop && this.revision===dest.revision;
   }
 
-  async handle(name: string, arg: string, raw: string, reply: Reply, intent?:Spoken):Promise<void> {
+  private projectIntro({name,selected}:ProjectView) {
+    const desktop=this.automatic && selected?.desktopSource && !selected.fork && !selected.ordinary;
+    const mode=desktop?'Codex 桌面端原权限':this.settings.sandbox==='read-only'?'只读':'允许工作区写入';
+    return '项目 '+name+' · '+mode;
+  }
+
+  private prepareLocation(pending:Change,name:string,arg:string) {
+    const project=projectCommand(name);
+    if (!project) this.target.assertCanCreate();
+    const view=this.target.previewProject(project?arg:this.target.project);
+    pending.commit=()=>{
+      if (project) this.target.switchProject(view.name);
+      else this.target.newThread();
+      this.clearDesktop();
+      this.sessions.clear();
+      return this.destination();
+    };
+    return project ? this.status(false,view) :
+      this.projectIntro({...view,selected:undefined})+'\n下条消息将创建新的 Codex 会话。旧会话保留。';
+  }
+
+  // All QQ selection paths register their intent before the first asynchronous read.
+  // A candidate becomes the shared target only after QQ accepts its summary.
+  private async switchFromQQ(name:string,arg:string,reply:Reply,intent?:Spoken) {
+    const {promise,resolve}=Promise.withResolvers<Destination|undefined>();
+    const pending:Change={ready:promise,waiting:!!intent?.task,cancelled:false,allowFollow:!!intent || this.automatic};
+    this.change=pending;
+    let dest:Destination|undefined;
+    try {
+      const history=changing(name);
+      if (!history || this.settings.localHistory) this.needsSelection=true;
+      const summary=history ? await this.sessions.command(name,arg,intent) : this.prepareLocation(pending,name,arg);
+      if (pending.cancelled || this.closed) return;
+      const hint=!pending.commit && intent && intent.by!=='topic'
+        ? '\n'+(intent.task?'附带的任务未发送。':'')+'可以重新选择，或说“留在当前会话”。':'';
+      await reply(summary+hint);
+      if (reply.failed?.()) {
+        pending.cancelled=true;
+        if (!pending.commit) this.sessions.clear();
+        return;
+      }
+      if (!pending.cancelled && !this.closed) dest=pending.commit?.();
+    } catch (error) {
+      if (pending.cancelled) return;
+      pending.cancelled=true;
+      if (changing(name) && !this.settings.localHistory) throw error;
+      this.needsSelection=true;
+      throw new PublicError(problem(error)+'\n本条未发送。可以重新选择，或说“留在当前会话”。');
+    } finally {
+      this.change=undefined;
+      resolve(dest);
+    }
+    if (dest && intent?.task) {
+      if (!this.matches(dest)) return reply('目标已改变或已取消，附带的任务未发送。');
+      return this.runTasks({text:intent.task,reply,acknowledged:true});
+    }
+  }
+
+  async handle(name: string, arg: string, raw: string, reply: Reply, intent?:Spoken, source:'local'|'qq'='local'):Promise<void> {
     if (this.closed) return;
     if (this.repairing) return reply('正在检查桌面续聊设置，请稍后再试。');
     const compact = /^\/(详情|切换|接续|分支|历史|回看|会话)(\d{1,6})$/.exec(name);
     if (compact && !arg) { name = '/' + compact[1]; arg = compact[2]; }
     if (!name.startsWith('/') && (['历史', '历史会话', '会话列表', '下一页', '上一页', '当前会话', '上下文', '详情', '更早'].includes(name) && !arg ||
       ['切换', '详情', '接续', '分支'].includes(name) && /^#?\d+$/.test(arg))) name = '/' + name;
-    if (this.readingReply && (browseCommands.has(name) || /^(?:第|#)?[零〇一二两三四五六七八九十百0-9]{1,6}(?:个|条|项|号)?$/.test(raw.normalize('NFKC')))) {
+    const location=source==='qq' && (projectCommand(name) && !!arg || newCommand(name));
+    if (this.readingReply && (location || browseCommands.has(name) || ordinalReply.test(raw.normalize('NFKC')))) {
+      if (location || changing(name) || ordinalReply.test(raw.normalize('NFKC'))) this.needsSelection=true;
       return reply('上一条会话信息还没送达。这条没有执行，请等收到列表或预览后再选。');
     }
     // QQ can deliver the message written immediately after /切换 before our
@@ -342,10 +410,11 @@ export class Work {
         change.cancelled=true;
         return reply('已取消等待切换的消息，未提交正文。');
       }
-      if (name==='/切换' || name==='/接续' || name==='/分支') change.cancelled=true;
+      if (changing(name) || location) change.cancelled=true;
       if (change.cancelled || (name.startsWith('/') && name!=='/任务' && name!=='/ask')) {
         return reply('正在切换会话，请等摘要返回后再操作。本条未执行。');
       }
+      if (!change.allowFollow) return reply('正在切换会话，请等摘要返回后再发消息。本条未执行。');
       if (change.waiting) return reply('已有一条正文在等待切换。本条未发送，请等回复后再发。');
       change.waiting=true;
       const dest=await change.ready;
@@ -365,53 +434,31 @@ export class Work {
       return reply('这条结果已过期。说“查看结果”可重新打开。');
     }
     if (browseCommands.has(name)) this.resultPage=undefined;
-    if ((this.automatic || intent) && (name==='/切换' || name==='/接续') && !this.active) {
-      const {promise,resolve}=Promise.withResolvers<Destination|undefined>();
-      const pending:Change={ready:promise,waiting:!!intent?.task,cancelled:false};
-      this.change=pending;
-      let dest:Destination|undefined;
-      try {
-        const summary=await this.sessions.command(name,arg,id=>{
-          dest={id,cwd:this.cwd,desktop:this.viaDesktop,revision:this.revision};
-        },intent);
-        if (!dest && intent) this.needsSelection=true;
-        const hint=!dest && intent && intent.by!=='topic'
-          ? '\n'+(intent.task?'附带的任务未发送。':'')+'可以重新选择，或说“留在当前会话”。':'';
-        await reply(summary+hint);
-        // Do not dispatch a second clause (or a fast follow-up) if QQ did not
-        // acknowledge the notification about the selected destination.
-        if (reply.failed?.()) {
-          this.needsSelection=pending.cancelled=true;
-          return;
-        }
-      } catch (e) {
-        if (!pending.cancelled && intent) {
-          this.needsSelection=true;
-          pending.cancelled=true;
-          throw new PublicError(problem(e)+'\n本条未发送。可以重新选择，或说“留在当前会话”。');
-        }
-        pending.cancelled=true;throw e;
-      }
-      finally {this.change=undefined;resolve(dest);}
-      if (dest && intent?.task) {
-        if (pending.cancelled || !this.matches(dest)) return reply('目标已改变或已取消，附带的任务未发送。');
-        // The second clause is task text, never another bridge command.
-        return this.runTasks({text:intent.task,reply,acknowledged:true});
-      }
-      return;
+    if (changing(name) || location && !(newCommand(name) && arg)) {
+      if (!this.active) return this.switchFromQQ(name,arg,reply,intent);
+      if (location || this.settings.localHistory) this.needsSelection=true;
+      const what=projectCommand(name)?'切换项目':newCommand(name)?'新建会话':'更换会话';
+      return reply('任务运行时不能'+what+'。请等本轮结束再选，或说“留在当前会话”。');
     }
     if (browseCommands.has(name)) {
       const listing=!['/收藏','/取消收藏','/切换','/接续','/分支'].includes(name);
-      if (!listing) return reply(await this.sessions.command(name,arg,undefined,intent));
+      if (!listing) return reply(await this.sessions.command(name,arg,intent));
       this.readingReply=true;
       try {
-        await reply(await this.sessions.command(name,arg,undefined,intent));
+        await reply(await this.sessions.command(name,arg,intent));
         if (reply.failed?.()) {
           // A numbered snapshot the owner never saw cannot replace the last
           // one on their phone. Discard both rather than guessing the target.
           this.sessions.clear();
           this.needsSelection=true;
         }
+      } catch (error) {
+        // A failed fetch must not leave a candidate page/preview selectable.
+        if (this.settings.localHistory && ['/历史','/下一页','/上一页','/返回','/搜索','/查找','/会话','/历史会话','/会话列表','/sessions','/最近','/收藏夹'].includes(name)) {
+          this.sessions.clear();
+          this.needsSelection=true;
+        } else this.sessions.endPreview();
+        throw error;
       } finally { this.readingReply=false; }
       return;
     }
@@ -452,10 +499,14 @@ export class Work {
         }
         const job = intent ? this.latestJob() : this.store.job(this.scope, id);
         if (!job?.activity) return reply(intent?'当前会话还没有步骤记录。':'当前项目没有这项任务的步骤记录。');
-        return reply(`#${job.id} · ${labels[job.state]} · 最近步骤\n` + job.activity);
+        return reply(`#${job.id} · ${jobLabel(job)} · 最近步骤\n` + job.activity);
       }
       case '/停止': case '/stop': {
         const n = this.queue.length;
+        if (active && !active.accepting && !active.reason) {
+          this.scheduler.clear();
+          return reply('本轮执行已结束，正在回传结果。已清空排队任务。');
+        }
         if (active && this.viaDesktop) {
           this.stop('已停止等待。Codex 桌面端的任务可能仍在执行，请在原会话核对。');
           return reply('已停止等待，未中断桌面端。请在 Codex 原会话中停止任务。');
@@ -472,36 +523,35 @@ export class Work {
       case '/队列':
         return reply(this.queue.map((q, i) => `${i + 1}. ${trimTo(this.redact(q.text), 45)}`).join('\n') || '队列为空。');
       case '/清队列':
-        this.queue.length = 0;
+        this.scheduler.clear();
         return reply('已清空排队任务，当前任务不受影响。');
       case '/任务记录': case '/记录': case '/任务历史': {
         const rows = this.store.recent(this.scope);
-        return reply(rows.map(j => `#${j.id} ${stamp(j.created)} ${labels[j.state]}`).join('\n') || '暂无任务。');
+        return reply(rows.map(j => `#${j.id} ${stamp(j.created)} ${jobLabel(j)}`).join('\n') || '暂无任务。');
       }
       case '/结果': case '/result': {
         if (intent && !arg) return reply(await this.currentResult());
         if (arg && !/^#?\d{1,12}(?:\s+\d{1,5})?$/.test(arg)) return reply('用法 /结果 或 /结果 任务号 页码');
         const [id, page = 1] = arg ? arg.replace(/^#/, '').split(/\s+/).map(Number) : [];
         const job = this.store.job(this.scope, id);
-        return reply(job ? this.formatResult(job, page) : '当前项目未找到这条已保存结果。');
+        return reply(job ? this.formatResult(job, page,true) : '当前项目未找到这条已保存结果。');
       }
       case '/项目': case '/project':
         if (!arg) return reply(this.intro + '\n可用项目\n' + Object.keys(this.settings.projects).join('、') + '\n/项目 名称 可以切换。');
         if (active) return reply('任务运行时不能切换项目。');
         if (!Object.hasOwn(this.settings.projects, arg)) return reply('只能使用电脑端配置过的项目名，发 /项目 查看。');
-        if (!samePath(this.cwd,this.settings.projects[arg])) this.rememberCurrent();
-        this.setProject(arg);
+        this.target.switchProject(arg);
+        this.clearDesktop();
         this.sessions.clear();
         return reply(this.status());
       case '/新建': case '/新对话': case '/new':
         if (active) return reply('任务运行时不能新建会话。');
-        if (!this.outside || !arg) this.rememberCurrent();
-        if (this.outside) {
-          if (arg) return reply('当前项目仅对话。请先发 /项目 选择新会话所属的项目，本条任务未执行。');
-          this.setProject(this.project);
+        if (this.outside && arg) {
+          if (location) this.needsSelection=true;
+          return reply('当前项目仅对话。请先发 /项目 选择新会话所属的项目，本条任务未执行。');
         }
+        this.target.newThread();
         this.clearDesktop();
-        this.store.drop(this.threadKey);
         if (!arg) return reply(this.intro + '\n下条消息将创建新的 Codex 会话。旧会话保留。');
         break;
       case '/排队': case '/任务': case '/ask':
@@ -510,13 +560,13 @@ export class Work {
       default:
         if (name.startsWith('/')) return reply('未知指令。发 /帮助 查看，或用 /任务 发送以斜杠开头的内容。');
     }
+    if (this.target.blocked) return reply(chooseProjectHint);
     const text = name.startsWith('/') ? arg : raw;
     if (!text) return reply('当前支持文字消息。');
     if (this.viaDesktop && (active || name === '/排队')) return reply('桌面接续不排队。本条未发送，请等上一轮完成后直接发消息。');
     if (active) {
       if (name !== '/排队') return reply(`#${active.id} 仍在运行。本条未执行。请用 /补充 内容 或 /排队 内容，也可发 /停止。`);
-      if (active.reason || this.queue.length >= 3) return reply('正在停止或队列已满，未加入。');
-      this.queue.push({ text, reply });
+      if (!this.scheduler.enqueue({text,reply})) return reply('正在停止、回传结果或队列已满，未加入。');
       return reply(`已经排在第 ${this.queue.length} 位。/停止 会连同队列一起取消。`);
     }
     await this.runTasks({ text, reply });
@@ -525,22 +575,13 @@ export class Work {
   private async runTasks(next:Next) {
     this.sessions.endPreview();
     this.resultPage=undefined;
-    await this.execute(next);
-    while (!this.closed && this.queue.length) await this.execute(this.queue.shift()!);
+    await this.scheduler.run(next);
   }
 
-  private async execute({ text, reply, acknowledged }: Next) {
-    const scope = this.scope;
-    const target = this.selected;
-    const id = this.store.begin(scope,target?.fork ? undefined : target?.id);
-    const controller = new AbortController();
-    const task: Current = { id, controller, stage: '正在启动 Codex', started: Date.now(), activity: ['0 秒 · 正在启动 Codex'] };
-    this.active = task;
+  private async perform(task:Current,text:string) {
+    const {id,controller}=task;
     const selected = this.selected;
-    let desktop = this.viaDesktop;
-    // A resume targets a known thread even before Codex has persisted the new turn.
-    // A fork, in contrast, must not mark its source thread as running.
-    if (selected && !selected.fork) task.threadId = selected.id;
+    let desktop = task.desktop;
     const chatOnly = !!this.outside;
     const saveThread = (thread: string) => {
       const current=this.selected;
@@ -549,19 +590,7 @@ export class Work {
         id: thread, title: !selected?.fork && selected?.title ? selected.title : displayTitle(undefined, this.redact(text)),
       });
     };
-    const timeout = setTimeout(() => this.stop(desktop ? '超过等待时限。请回到 Codex 原会话核对结果，桌面端仍可能在执行。'
-      : '超过本机任务时限，已请求停止。请检查已执行的修改。'), this.settings.timeoutMs);
-    // A switch summary already acknowledged a combined request.
-    const ack = acknowledged ? undefined : setTimeout(() => {
-      if (!task.reason) void reply(`#${id} 正在执行 · ${this.intro}\n可以问“现在进度怎么样”。`);
-    }, 8000);
-    // A queued message may already have two replies. Reserve the last slot for the result.
-    const progress = setTimeout(() => {
-      if (!task.reason) void reply(`#${id} 已运行 ${duration(Date.now() - task.started)} · ${task.stage}` +
-        (task.progress ? '\n' + task.progress : '') + '\n可以问“现在进度怎么样”。');
-    }, 90_000);
-    let state: Exclude<Job['state'], 'running'> = 'completed';
-    let result: string;
+    let result:string;
     let pendingId: string | undefined;
     try {
       if (desktop) {
@@ -584,8 +613,8 @@ export class Work {
         cwd: this.cwd, text, sandbox: chatOnly ? 'read-only' : this.settings.sandbox, chatOnly,
         threadId: selected?.id, fork: selected?.fork, signal: controller.signal,
         onThread: thread => {
-          task.threadId = pendingId = thread;
-          this.store.bindJob(id,thread);
+          task.threadId = task.outputThread = pendingId = thread;
+          if (selected?.fork || selected?.id!==thread) this.store.bindJob(id,thread);
         },
         onProgress: (stage, kind) => {
           const text = trimTo(this.redact(stage).replace(/\s+/g, ' '), 200);
@@ -600,6 +629,8 @@ export class Work {
             if (task.activity.length > 8) task.activity.shift();
           }
         },
+        onRecoveryIssue: message=>{task.meta.recovery=this.redact(message);},
+        onStopConfirmed: outcome=>{task.meta.outcome=outcome;},
         onSteer: steer => {
           if (pendingId) saveThread(pendingId);
           task.steer = steer;
@@ -614,37 +645,19 @@ export class Work {
             !(error instanceof ActiveWriter) || controller.signal.aborted || this.queue.length) throw error;
         const row=await this.sessions.find(selected.id,true,this.cwd);
         if ((!row.bridgeSource && !row.desktopSource) || this.closed || controller.signal.aborted || this.queue.length) throw error;
-        desktop=true;
+        desktop=task.desktop=true;
         this.desktopTarget=selected.id;
         request.onProgress?.('原会话已在桌面打开，正在自动接续','step');
         result=await this.engine.desktop!.submit(request);
       }
       if (pendingId) saveThread(pendingId);
     } catch (e) {
-      state = 'failed';
-      result = problem(e, '项目访问或执行失败，请在电脑上运行环境检查。');
       if (!desktop && selected && !selected.fork && !pendingId && e instanceof ActiveWriter && this.settings.localHistory) {
-        result = '原会话由其他 Codex 客户端持有，本条消息未提交。\n' + this.offerDesktop() +
-          '\n接续成功后，请重新发送上一条消息。';
+        throw new PublicError('原会话由其他 Codex 客户端持有，本条消息未提交。\n' + this.offerDesktop() +
+          '\n接续成功后，请重新发送上一条消息。');
       }
-      if (!task.reason) console.error(`任务 #${id} 未完成。${result}`);
-    } finally {
-      task.threadId = undefined;
-      clearTimeout(ack);
-      clearTimeout(progress);
-      clearTimeout(timeout);
+      throw e;
     }
-    if (task.reason) { result = task.reason; state = 'cancelled'; }
-    if (state !== 'completed' && this.queue.length) {
-      result += '\n先前任务未成功，已取消其余排队任务。';
-      this.queue.length = 0;
-    }
-    this.store.finish(id, state, trimTo(this.redact(result), 60_000), task.activity.join('\n'));
-    const summary = this.formatResult(this.store.job(scope, id)!, 1);
-    // Keep ownership while a slow QQ send is in flight, or the next request could overtake the queue.
-    task.stage = '正在回传结果';
-    task.steer = undefined;
-    try { await reply(summary); }
-    finally { this.active = undefined; }
+    return result;
   }
 }

@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { stdin, stdout } from 'node:process';
 import {
-  configPath, preferences, projectDirectory, requireBot, sampleDir, savePreferences, seal, settingsFrom, unlock,
+  bundledSample, configPath, preferences, projectDirectory, projectPaths, requireBot, sampleDir, savePreferences, seal, settingsFrom, unlock,
   type Preferences,
 } from './config.ts';
 import { PublicError, type Sandbox } from './core.ts';
@@ -42,6 +42,7 @@ export async function setup() {
   if (!stdin.isTTY || !stdout.isTTY) throw new PublicError('请双击「配置机器人.cmd」或在本机终端运行 npm run setup。');
   if (process.platform !== 'win32') throw new PublicError('交互式密钥保存需要 Windows。其他平台请按 README 使用环境变量。');
   const prefs = preferences();
+  prefs.projects = projectPaths(prefs);
   const ui = new Prompt();
   try {
     console.log('\n  QQ × Codex   本机配置\n');
@@ -75,7 +76,8 @@ export async function setup() {
       localHistory = (await ui.choice('    允许主人私聊查看并接续本机 Codex 会话吗？ y/n', ['y', 'n'], prefs.localHistory ? 'y' : 'n')) === 'y';
     }
     const next: Preferences = {
-      ...prefs, appId, sandboxQQ, workEnabled, projects, sandbox, localHistory, historyScope: prefs.historyScope ?? 'projects',
+      ...prefs, appId, sandboxQQ, workEnabled, projects, bundledSample:bundledSample(projects),
+      sandbox, localHistory, historyScope: prefs.historyScope ?? 'projects',
       vault: seal({ secret }),
       timeoutMinutes: prefs.timeoutMinutes ?? 45, transport, webhookPort: prefs.webhookPort ?? 8787,
     };

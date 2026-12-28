@@ -57,7 +57,9 @@ export class MissingBridgeProfile extends PublicError {
 export class ActiveWriter extends PublicError {
   constructor() { super('此会话由其他 Codex 客户端持有，桥接程序未能接手。请在原客户端继续，或待它释放会话后重试。'); }
 }
+export class InvalidParams extends PublicError {}
 export function rpcFailure(code: number, message?: string) {
+  if (code === -32602) return new InvalidParams('Codex 不支持这组参数，请检查 CLI 版本。');
   if (code === -32600 && typeof message === 'string' &&
       /\bthread\s+[a-f0-9-]+\s+already has an active writer\b/i.test(message)) return new ActiveWriter();
   // Only a missing profile owned by this bridge is eligible for recovery.

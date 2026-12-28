@@ -32,21 +32,31 @@ export function assetNames(version:string) {
   return {stem,source:stem+'-source.zip',portable:stem+'.zip'};
 }
 
+function changesFor(version:string) {
+  const log = readFileSync(join(root,'CHANGELOG.md'),'utf8').replaceAll('\r\n','\n');
+  const latest = log.split(/^## /m)[1]?.trim() ?? '';
+  const [heading,...lines] = latest.split('\n');
+  const body = lines.join('\n').trim();
+  if (heading !== version || !body) throw Error('CHANGELOG.md 首个版本标题或更新说明与发布版本不符');
+  return body;
+}
+
 export function releaseNote(version:string, commit:string, sums:string) {
   const {source,portable} = assetNames(version);
+  const repo = 'https://github.com/cutekillerxk/qq-codex-bridge';
+  const docs = repo+'/blob/v'+version+'/';
+  const download = repo+'/releases/download/v'+version+'/';
   return [
     '# QQ Codex v'+version+' · Windows x64', '',
     '在 QQ 机器人私聊中找到本机 Codex 历史会话，先看摘要，再回到原会话继续工作。','',
-    '## 这次更新','',
-    '- 第一次打开工作台，点 **从零开始** 跟着六步教程创建和连接 QQ 机器人。已有机器人可直接从第 3 步打开管理页。',
-    '- 从教程跳转到表单后可以一键返回刚才的步骤。漏填或填错凭据会定位到输入框。检查通过后请点 **保存更改**。',
-    '- 编辑连接设置或等待重连时不显示旧配对码。已绑定的用户可以直接在私聊发「怎么用」检查收发。','',
-    '[从零配好 QQ 机器人](https://github.com/cutekillerxk/qq-codex-bridge/blob/main/docs/qq-bot-setup.md) · [QQ 开放平台](https://q.qq.com/#/apps) · [机器人管理](https://q.qq.com/#/app/bot)','',
+    '**[下载 Windows x64 便携包]('+download+portable+')** · [校验清单]('+download+'SHA256SUMS.txt) · [项目源码包]('+download+source+')','',
+    '[从零配好 QQ 机器人]('+docs+'docs/qq-bot-setup.md) · [从旧版升级]('+docs+'README.md#升级和本机数据) · [校验下载文件]('+docs+'docs/开发与验收.md#校验下载)','',
+    '## 这次更新','',changesFor(version),'',
     '## 首次使用','',
     '1. 下载 **`'+portable+'`**，核对校验值后完整解压，双击 **QQ Codex.exe**。应用尚未签名。',
     '2. 已在 Windows 上使用 Codex 的用户，准备好手机 QQ 即可按教程注册和创建机器人。工作台使用 WebView2 运行时，便携包已附带 Node.js。',
-    '3. 在工作台填写 AppID、AppSecret，测试后保存。连接成功后，仅把工作台生成的配对指令发给自己的机器人。不要把密钥发到 QQ。绑定后试发「怎么用」。',
-    '4. 在「项目与权限」开启历史会话后，试试「查看历史会话」「看看第三个的摘要」「切换到第三个」。选中后直接提问。','',
+    '3. 点 **从零开始**，跟着教程在 [QQ 开放平台](https://q.qq.com/#/apps) 创建机器人。已有机器人可直接打开[机器人管理](https://q.qq.com/#/app/bot)。在工作台填入 AppID、AppSecret，测试后保存。连接成功后，仅把配对指令发给自己的机器人。不要把密钥发到 QQ。绑定后试发「怎么用」。',
+    '4. 在「项目与权限」加入要用的项目文件夹，开启历史并保存。试试「查看历史会话」「看看第三个的摘要」「切换到第三个」。选中后直接提问。','',
     '## 使用与升级','',
     '- 支持按关键词、日期和项目查找，收藏会话、回到上一个会话及查看本次结果。',
     '- 仅支持已绑定主人的文字私聊。电脑需保持运行和联网。长任务可以说「查看结果」。',

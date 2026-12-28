@@ -176,6 +176,7 @@ function drawList() {
   if (!rows.length) {
     const noSaved=$('starred').getAttribute('aria-pressed')==='true' && !book.rows.some(t=>t.favorite);
     root.innerHTML = book.rows.length ? empty(noSaved?'收藏夹还是空的':'没有匹配的会话',noSaved?'点击会话标题旁的星标，或在 QQ 里说“收藏当前会话”。':'换个关键词、项目或时间再试。',button('resetFilter','清除筛选','x','link'),'search')
+      : !state.work && state.unavailableProjects?.length ? empty('项目目录不可用','重新选择目录并保存即可恢复。',button('nav','项目与权限','folder','','projects'))
       : !config.workEnabled || !config.localHistory ? empty('历史会话未开启','开启后可在 QQ 里说“查看历史会话”或“切换到第三个”。',button('nav','项目与权限','folder','','projects'))
       : empty('还没有会话','点击上方加号开始。');
     return;
@@ -282,7 +283,9 @@ function drawConversation() {
   if (book.loading) $('turns').innerHTML = waiting('正在读取会话');
   else if (book.error) $('turns').innerHTML = empty('读取会话失败',book.error,button('thread','重试','refresh','',book.id));
   else if (book.detail) drawTurns();
+  else if (!state.work && state.unavailableProjects?.length) $('turns').innerHTML = empty('发送已暂停','请在「项目与权限」中重新选择项目目录。QQ 仍可单独连接和测试。',button('nav','打开项目设置','folder','primary','projects'));
   else if (!config.workEnabled || !config.localHistory) $('turns').innerHTML = empty('开启会话历史','在「项目与权限」中启用后，可以从列表中选择任意可见的本机会话。',button('nav','打开设置','folder','primary','projects'),'shield');
+  else if (state.work?.needsProject) $('turns').innerHTML = empty('重新选择项目','原目录已变化，已暂停发送。请选择项目或从左侧切换会话。',button('chooseProject','选择项目','folder'));
   else if (creating) $('turns').innerHTML = waiting('正在处理第一条消息，保存后会自动显示会话');
   else if (currentId()) $('turns').innerHTML = empty('正在同步当前会话','如果长时间没有出现，请检查历史范围或归档状态。',button('refresh','刷新列表','refresh'));
   else $('turns').innerHTML = empty('开始新的对话','直接发送一条消息，也可以在左侧选中旧会话，切换到 QQ 后接着聊。',button('chooseProject','选择项目','folder'));
@@ -299,7 +302,7 @@ function drawFoot() {
   const foot = $('foot');
   const work = state.work;
   const active = work?.active;
-  if (!work || !config.localHistory || !config.workEnabled ||
+  if (!work || work.needsProject || !config.localHistory || !config.workEnabled ||
       !active && (book.error || book.loading || currentId() && !rowFor(book.id))) { foot.innerHTML='';return; }
   if (active) {
     foot.innerHTML = `<div class="tray"><div class="line"><span class="spin">${icon('refresh',16)}</span><b>${esc(active.stage)}</b><span class="muted" data-clock="${active.started}">${duration(active.started)}</span><div class="flex"></div>
@@ -311,7 +314,7 @@ function drawFoot() {
     const key = draftKey();
     const msg = book.messages.get(key) || '';
     const label = work.viaDesktop ? '由 Codex 桌面端处理 · 使用原权限' : isFork ? '下条消息将在分支中发送' : work.selected ? '与 QQ 共用当前会话' : '新会话 · '+work.project;
-    foot.innerHTML = `<div class="compose"><textarea id="input" maxlength="8000" aria-label="发给 Codex" placeholder="${isFork?'从这里开启分支…':'发消息给 Codex…'}" autocomplete="off"></textarea>
+    foot.innerHTML = `<div class="compose"><div id="qqTargetHint" class="sub" role="status" ${work.needsSelection?'':'hidden'}>QQ 待选择。请在私聊中重新选择，或说“留在当前会话”。</div><textarea id="input" maxlength="8000" aria-label="发给 Codex" placeholder="${isFork?'从这里开启分支…':'发消息给 Codex…'}" autocomplete="off"></textarea>
       <div class="line">${icon('terminal',16)}<span class="ellipsis">${esc(label)}</span><div class="flex"></div><span class="shortcut">Shift + Enter 换行</span><button class="iconButton primary" data-action="send" title="发送给 Codex" aria-label="发送给 Codex" disabled>${icon('arrow',19)}</button></div></div>`;
     const input = $('input');
     input.value=msg;
@@ -340,7 +343,7 @@ async function workAction(name,text='') {
   return result;
 }
 async function chooseProject() {
-  const projects=config.projects;
+  const projects=config.projects.filter(p=>!state.unavailableProjects?.includes(p.name));
   if (!projects.length) return go('projects');
   const names = projects.map(x=>`<option value="${esc(x.name)}" ${state.work?.project===x.name?'selected':''}>${esc(x.name)} · ${esc(x.path)}</option>`).join('');
   if (await modal('切换工作项目','切换到选定项目最近使用的 QQ 会话。','切换','取消',false,
@@ -425,6 +428,7 @@ const sessionActions = {
   },
   new:async()=>{
     if (!state.work) return go('projects');
+    if (state.work.needsProject) return chooseProject();
     if(state.work.busy) return toast('请等当前任务结束后再新建。',true);
     const answer=await workAction('/新建');
     state=await rpc('state');

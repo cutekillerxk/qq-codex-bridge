@@ -1,9 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PublicError, digest, type Message } from './core.ts';
+import { PublicError, digest, type Message, type Receipt } from './core.ts';
 
-export type Job = {
+export type JobMeta = {
+  delivery?: Receipt|'local'|'pending'|null;
+  outcome?: 'withdrawn'|'stopped'|'waitingEnded'|'unknown'|null;
+  recovery?: string|null;
+};
+
+export type Job = JobMeta & {
   id: number;
   scope: string;
   state: 'running' | 'completed' | 'cancelled' | 'failed' | 'interrupted';
@@ -11,6 +17,7 @@ export type Job = {
   finished: number | null;
   result: string;
   activity: string;
+  thread_key?: string|null;
 };
 const DAY = 86_400_000;
 
@@ -30,7 +37,17 @@ export class Store {
         throw new PublicError('该机器人已在此电脑运行，或数据目录被占用。请先关闭旧窗口。');
       }
     }
-    this.db = new DatabaseSync(dir ? join(dir, 'state.sqlite') : ':memory:');
+    let database:DatabaseSync|undefined;
+    try {
+      this.db = database = new DatabaseSync(dir ? join(dir, 'state.sqlite') : ':memory:');
+      this.initialize();
+    } catch (error) {
+      try { database?.close(); } finally { this.lock?.close(); }
+      throw error;
+    }
+  }
+
+  private initialize() {
     this.db.exec(`
       PRAGMA busy_timeout=3000;
       PRAGMA secure_delete=ON;
@@ -39,7 +56,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, state TEXT NOT NULL,
         created INTEGER NOT NULL, finished INTEGER, result TEXT NOT NULL DEFAULT '', activity TEXT NOT NULL DEFAULT '',
-        thread_key TEXT
+        thread_key TEXT, delivery TEXT, outcome TEXT, recovery TEXT
       );
       CREATE INDEX IF NOT EXISTS jobs_scope ON jobs(scope,id);
     `);
@@ -49,13 +66,34 @@ export class Store {
     }
     // Old jobs remain available by explicit number. Never guess their conversation.
     if (!columns.has('thread_key')) this.db.exec('ALTER TABLE jobs ADD COLUMN thread_key TEXT');
+    for (const column of ['delivery','outcome','recovery']) {
+      if (!columns.has(column)) this.db.exec('ALTER TABLE jobs ADD COLUMN '+column+' TEXT');
+    }
+    this.db.exec("UPDATE jobs SET delivery='unknown' WHERE delivery='pending'");
     this.db.exec('CREATE INDEX IF NOT EXISTS jobs_thread ON jobs(scope,thread_key,id)');
     this.db.prepare("UPDATE jobs SET state='interrupted', finished=?, result=? WHERE state='running'")
       .run(Date.now(), '上次桥接进程意外退出。请检查项目状态，任务没有自动重跑。');
     this.cleanup(Date.now());
   }
 
-  close() { this.db.close(); this.lock?.close(); }
+  close() { try { this.db.close(); } finally { this.lock?.close(); } }
+
+  transaction(fn:()=>void) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      fn();
+      this.db.exec('COMMIT');
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  unbind() {
+    this.transaction(()=>{
+      for (const key of ['owner','project','projectCwd','projectNeedsChoice']) this.drop(key);
+    });
+  }
 
   get<T>(key: string): T | undefined {
     const row = this.db.prepare('SELECT value FROM kv WHERE key=?').get(key);
@@ -96,9 +134,19 @@ export class Store {
       .get(scope,digest(thread)) as Job | undefined;
   }
 
-  finish(id: number, state: Exclude<Job['state'], 'running'>, result: string, activity = '') {
-    this.db.prepare('UPDATE jobs SET state=?,finished=?,result=?,activity=? WHERE id=?').run(state, Date.now(), result, activity, id);
-    this.db.exec("DELETE FROM jobs WHERE state!='running' AND id NOT IN (SELECT id FROM jobs ORDER BY id DESC LIMIT 50)");
+  finish(id: number, state: Exclude<Job['state'], 'running'>, result: string, activity = '', meta:JobMeta={}) {
+    this.transaction(()=>{
+      this.db.prepare('UPDATE jobs SET state=?,finished=?,result=?,activity=?,delivery=?,outcome=?,recovery=? WHERE id=?')
+        .run(state,Date.now(),result,activity,meta.delivery??null,meta.outcome??null,meta.recovery??null,id);
+      this.db.exec("DELETE FROM jobs WHERE state!='running' AND id NOT IN (SELECT id FROM jobs ORDER BY id DESC LIMIT 50)");
+    });
+  }
+  receipt(id:number,value:Receipt) {
+    this.db.prepare("UPDATE jobs SET delivery=? WHERE id=? AND delivery='pending'").run(value,id);
+  }
+  abandon(id:number,message:string) {
+    this.db.prepare("UPDATE jobs SET state='interrupted',outcome='unknown',result=?,finished=? WHERE id=? AND state='running'")
+      .run(message,Date.now(),id);
   }
 
   job(scope: string, id?: number): Job | undefined {
@@ -109,8 +157,8 @@ export class Store {
   }
 
   recent(scope: string) {
-    return this.db.prepare('SELECT id,created,state FROM jobs WHERE scope=? ORDER BY id DESC LIMIT 10')
-      .all(scope) as Pick<Job, 'id'|'created'|'state'>[];
+    return this.db.prepare('SELECT id,created,state,delivery,outcome,recovery,thread_key FROM jobs WHERE scope=? ORDER BY id DESC LIMIT 10')
+      .all(scope) as Pick<Job, 'id'|'created'|'state'|'delivery'|'outcome'|'recovery'|'thread_key'>[];
   }
 
 }

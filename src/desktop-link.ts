@@ -10,6 +10,7 @@ import { childEnv, samePath } from './rpc.ts';
 
 export const unavailable = '桌面通道不可用。请检查本机 Codex 桌面端、登录和 CLI 版本，在工作台「Codex」页点「重新连接」。';
 const uncertain = '暂时无法确认这条消息是否执行，未自动重发。请先发 /详情 或查看桌面原会话。';
+export class UncertainSubmission extends PublicError {}
 const busy = '原会话正在运行或已有待处理消息。本条未提交，等桌面任务结束后再发。';
 const different = '会话或目录与选择不符，已停止。请重新搜索并切换。';
 const invalid = '只支持已有的本地原会话。请先用 /切换 选择会话。';
@@ -108,7 +109,7 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
     // Do not automatically retry this call, even if the transport fails.
     const result = await request('thread/queue/add',{threadId:id,clientUserMessageId:client,
       input:[{type:'text',text,text_elements:[]}]}) as {queuedSubmission?:Submission};
-    if (!mine(result?.queuedSubmission,client,text)) throw new PublicError(uncertain);
+    if (!mine(result?.queuedSubmission,client,text)) throw new UncertainSubmission(uncertain);
     receipt = result.queuedSubmission.id;
     task.onThread?.(id);
     task.onProgress?.('消息已排入队列，等待桌面端接收','step');
@@ -121,18 +122,18 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
         latest = await turns(request,id,true);
         errors=0;
       } catch (error) {
-        if ((error instanceof PublicError && [different,invalid].includes(error.message)) || ++errors>2) throw new PublicError(uncertain);
+        if ((error instanceof PublicError && [different,invalid].includes(error.message)) || ++errors>2) throw new UncertainSubmission(uncertain);
         await delay(poll,undefined,{signal}).catch(()=>{});
         continue;
       }
       const mineTurns=latest.filter(t=>t.id!==previous && t.items?.some(i=>i.type==='userMessage' && i.clientId===client));
-      if (mineTurns.length>1) throw new PublicError(uncertain);
+      if (mineTurns.length>1) throw new UncertainSubmission(uncertain);
       const found=mineTurns[0];
       if (found) {
         const inputs=found.items?.filter(i=>i.type==='userMessage');
         if (inputs?.length!==1 || inputs[0].content?.length!==1 || inputs[0].content[0].type!=='text' ||
-            inputs[0].content[0].text!==text) throw new PublicError(uncertain);
-        if (matched && matched!==found.id) throw new PublicError(uncertain);
+            inputs[0].content[0].text!==text) throw new UncertainSubmission(uncertain);
+        if (matched && matched!==found.id) throw new UncertainSubmission(uncertain);
         if (!matched) task.onProgress?.('桌面端正在处理本轮消息','step');
         matched=found.id;
         if (found.status==='completed') {
@@ -145,7 +146,7 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
         if (found.status==='failed' || found.status==='interrupted' && found.completedAt!=null) {
           throw new PublicError('桌面端的本轮任务没有完成。请回到原会话检查。');
         }
-      } else if (matched) throw new PublicError(uncertain);
+      } else if (matched) throw new UncertainSubmission(uncertain);
       const elapsed=Date.now()-start;
       if (!matched && elapsed>=pickup) break;
       // A running desktop can often process the queue in the background.
@@ -165,10 +166,11 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
     // definite non-delivery. Probe our exact UUID but never post a second time.
   }
   if (!matched && await withdraw(request,id,client,text,receipt)) {
+    task.onStopConfirmed?.('withdrawn');
     throw new PublicError('已撤回这条尚未被桌面端接收的消息。请确认桌面端已登录并可继续该会话。');
   }
   if (signal.aborted) throw new PublicError('已停止等待，桌面端仍可能继续执行。');
-  throw new PublicError(uncertain);
+  throw new UncertainSubmission(uncertain);
 }
 
 export class NativeDesktopLink implements DesktopLink {

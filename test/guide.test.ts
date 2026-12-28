@@ -45,11 +45,21 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   for (const text of messages.slice(0,2)) assert.ok(web.includes(text), text);
 });
 
-test('首页直达同版本便携包，日常用语表中的例句都能在本机识别', () => {
-  const base = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v' + VERSION + '/';
-  for (const name of ['QQ-Codex-Bridge-' + VERSION + '.zip', 'SHA256SUMS.txt']) {
-    assert.ok(guide.includes('](' + base + name + ')'), name);
+test('首页下载、升级和校验教程指向本版的三份附件', () => {
+  const dev = readFileSync(join(appDir, 'docs/开发与验收.md'), 'utf8');
+  const repo = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/';
+  const names = ['QQ-Codex-Bridge-' + VERSION + '.zip', 'QQ-Codex-Bridge-' + VERSION + '-source.zip', 'SHA256SUMS.txt'];
+  const urls = new Set(names.map(name => repo + 'download/v' + VERSION + '/' + name));
+  assert.ok(guide.includes('下载 Windows x64 便携版 ' + VERSION));
+  for (const doc of [guide, dev]) {
+    assert.ok(doc.includes('](' + repo + 'tag/v' + VERSION + ')'));
+    for (const name of names) assert.ok(doc.includes(name), name);
   }
+  const links = [...guide.matchAll(/\]\(([^)]+\/releases\/download\/[^)]+)\)/g)].map(m => m[1]);
+  assert.deepEqual(new Set(links), urls);
+});
+
+test('日常用语表中的例句都能在本机识别', () => {
   const rows = guide.split('\n## 日常使用\n')[1].split('\n## ')[0].match(/^\|.*\|$/gm) ?? [];
   const examples = [...rows.join('\n').matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
   assert.ok(examples.length >= 10);

@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("QQ Codex")]
 [assembly: AssemblyProduct("QQ Codex")]
 [assembly: AssemblyDescription("QQ 与本机 Codex 的个人会话工作台")]
-[assembly: AssemblyVersion("2.4.2.0")]
-[assembly: AssemblyFileVersion("2.4.2.0")]
+[assembly: AssemblyVersion("2.4.3.0")]
+[assembly: AssemblyFileVersion("2.4.3.0")]
 
 internal static class Program {
     [STAThread]
@@ -62,7 +62,7 @@ internal sealed class BridgeWindow : Form {
     private readonly UTF8Encoding utf8 = new UTF8Encoding(false);
     private Process service;
     private StreamWriter input;
-    private bool hideOnClose = true, busy, dirty, quit, closing, warned, loaded;
+    private bool hideOnClose = true, busy, desktopTask, dirty, quit, closing, warned, loaded;
     private bool wasMinimized;
     internal bool RestartRequested { get; private set; }
     private readonly Label splash = new Label();
@@ -296,6 +296,7 @@ internal sealed class BridgeWindow : Form {
             if (method == "host") {
                 hideOnClose = Flag(p,"tray");
                 busy = Flag(p,"busy");
+                desktopTask = Flag(p,"desktopTask");
                 dirty = Flag(p,"dirty");
                 string label = busy ? "正在处理" : Flag(p,"online") ? "已连接" : "未连接";
                 status.Text = "QQ 机器人  ·  " + label;
@@ -351,7 +352,8 @@ internal sealed class BridgeWindow : Form {
         }
         if (!forced && (busy || dirty)) {
             string action = RestartRequested ? "重启" : "退出";
-            string message = (busy ? action+"会中断正在运行的任务。" : "") +
+            string message = (busy ? (desktopTask ? action+"只会停止等待，任务可能仍在 Codex 桌面端运行。" :
+                action+"会中断当前处理并请求停止本机任务。") : "") +
                 (dirty ? "未保存的设置会丢失。" : "") + "\n确定"+action+"吗？";
             if (MessageBox.Show(this,message,TitleText,MessageBoxButtons.OKCancel,
                 MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) != DialogResult.OK) {
@@ -371,7 +373,7 @@ internal sealed class BridgeWindow : Form {
             input.Close();
             if (!forced) {
                 await Task.Yield();
-                bool stopped = await Task.Run(() => service.WaitForExit(10000));
+                bool stopped = await Task.Run(() => service.WaitForExit(18000));
                 if (!stopped && !service.HasExited) service.Kill();
             }
         } catch (Exception) { }

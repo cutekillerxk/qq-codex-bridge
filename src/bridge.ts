@@ -11,10 +11,10 @@ const HELP = [
   '/详情 2 预览第 2 条，不切换。/返回 回到原列表。/更早 看更早的记录。',
   '/切换 2 获取摘要，接着直接发文字。/上下文 看当前摘要，/分支 2 从副本继续。',
   '开启自动连接后，切换到桌面会话可直接续聊，使用原权限和工具。/退出接续 恢复工作台权限。',
-  '/状态 查进度，/补充 内容 调整当前任务，/停止 中止并清空队列。',
+  '/状态 查进度，/补充 内容 调整当前任务，/停止 请求停止并清空队列。桌面接续时只停止等待。',
   '/动态 看最近操作，/动态 12 看任务步骤。',
   '/排队 内容 追加下一轮，/队列 查看，/清队列 取消排队。',
-  '/结果 取最近结果，/任务记录 查任务号，/结果 12 2 取第 12 号任务第 2 页。',
+  '“查看结果”看当前会话，/结果 取项目最近结果，/任务记录 查任务号，/结果 12 2 取第 12 号任务第 2 页。',
   '/新建 换新会话，/项目 列出可用目录，/项目 名称 切换。',
   '/修复续聊 检查当前会话的旧版 QQ 临时权限，不发送模型请求。',
 ].join('\n');
@@ -59,6 +59,11 @@ export class Bridge {
     this.send = send;
   }
   get bound() { return !!this.store.get<string>('owner'); }
+  private get pausedHint() {
+    return this.settings.unavailableProjects?.length
+      ? '项目目录不可用，任务已暂停。请在电脑端「项目与权限」中重新选择目录。'
+      : '私聊任务已暂停。请在电脑端「项目与权限」中启用。';
+  }
   get pendingCount() { return this.pending.size; }
   get pair() { return !this.bound && this.pairing && this.pairing.expires > Date.now() ? this.pairing : undefined; }
   issuePairCode(): string | undefined {
@@ -70,19 +75,22 @@ export class Bridge {
   private replyTo(m: Message): Reply {
     let n = 0;
     let failed = false;
+    let delivery: ReturnType<NonNullable<Reply['delivery']>>='unknown';
     let chain = Promise.resolve();
     const reply:Reply = text => {
-      if (this.closing || n >= 4) { failed=true; return Promise.resolve(); }
+      if (this.closing || n >= 4) { failed=true; delivery='unknown'; return Promise.resolve(); }
       const seq = ++n;
       const safe = trimTo(clean(text, [this.settings.secret]), 1100);
       chain = chain.then(async () => {
-        if (this.closing || Date.now() - m.time >= 59 * 60_000) { failed=true; return; }
-        try { await this.send(m, safe || '（无文字）', seq); }
-        catch (error) { failed=true; console.warn(problem(error, 'QQ 回复未送达，工作结果可用 /结果 取回。')); }
+        if (this.closing) { failed=true; delivery='unknown'; return; }
+        if (Date.now() - m.time >= 59 * 60_000) { failed=true; delivery='expired'; return; }
+        try { await this.send(m, safe || '（无文字）', seq); delivery='accepted'; }
+        catch (error) { failed=true; delivery='failed'; console.warn(problem(error, 'QQ 回复未送达，工作结果可用 /结果 取回。')); }
       });
       return chain;
     };
     reply.failed=()=>failed;
+    reply.delivery=()=>delivery;
     return reply;
   }
 
@@ -119,7 +127,7 @@ export class Bridge {
       this.store.put('owner', user);
       this.pairing = undefined;
       console.log('主人私聊已绑定。');
-      if (!this.work) return reply('绑定成功。私聊任务已暂停，可在电脑端「项目与权限」开启。');
+      if (!this.work) return reply('绑定成功。'+this.pausedHint);
       return reply(this.settings.localHistory
         ? '绑定成功。直接说“查看历史会话”，或告诉我你想做什么。说“怎么用”看例子。'
         : '绑定成功。现在可以直接发文字。想接着电脑上的会话聊，请在工作台「项目与权限」中开启“允许查看历史会话”，保存后说“查看历史会话”。');
@@ -132,7 +140,7 @@ export class Bridge {
       case '/帮助': case '/help': return reply(HELP);
       case '/绑定': case '/pair': return reply('此私聊已绑定。');
     }
-    if (!this.work) return reply('私聊任务已暂停。请在工作台「项目与权限」中启用。');
+    if (!this.work) return reply(this.pausedHint);
     return this.work.privateMessage(name, arg, raw, reply);
   }
 

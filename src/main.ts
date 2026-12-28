@@ -16,6 +16,7 @@ const banner = '\n  QQ × Codex   私聊工作台\n';
 async function doctor(s: Settings) {
   console.log(banner, '\nNode', process.version);
   console.log('本地设置  ' + configPath);
+  if (s.unavailableProjects?.length) console.log('以下项目目录不可用  '+s.unavailableProjects.join('、'));
   if (!s.workEnabled) console.log('已暂停私聊任务。');
   const codex = new Codex(s);
   for (const [name, dir] of Object.entries(s.projects)) {
@@ -84,6 +85,7 @@ async function serve(s: Settings) {
   console.log(banner);
   console.log('机器人  ****' + s.appId.slice(-4) + '   ' + (s.sandboxQQ ? '旧版沙箱' : '常规入口') + '   ' + s.transport);
   console.log(s.workEnabled ? '项目  ' + Object.keys(s.projects).join('、') + '   ' + s.sandbox : '私聊任务已暂停');
+  if (s.unavailableProjects?.length) console.log('以下项目目录不可用  '+s.unavailableProjects.join('、'));
   console.log('等待 QQ 连接。请保持此窗口运行，输入 q 并回车退出。');
   try { await bot.start(abort.signal); }
   catch (e) {
@@ -127,7 +129,7 @@ async function main() {
     case 'setup': return setup();
     case 'doctor': return doctor(loadSettings());
     case 'link-status': {
-      const s = settingsFrom(preferences(), {});
+      const s = settingsFrom(preferences(), {},process.env,{allowMissing:true});
       console.log(linkReport(s.dataDir));
       return;
     }
@@ -138,7 +140,7 @@ async function main() {
       const store = new Store(s.dataDir);
       try {
         if (!await confirmLocalReset()) { console.log('取消重置。'); return; }
-        store.drop('owner'); store.drop('project');
+        store.unbind();
         console.log('已解除绑定。请重新启动获取配对码。');
       } finally { store.close(); }
       return;

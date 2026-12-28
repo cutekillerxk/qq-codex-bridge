@@ -7,7 +7,7 @@ import { Codex } from './codex.ts';
 import { appDir, configDir, configPath, preferences, requireBot, sampleDir, savePreferences, seal,
   settingsFrom, unlock, type Preferences, type Secrets } from './config.ts';
 import { problem, PublicError, VERSION, type Settings, type Send } from './core.ts';
-import { parseDraft, publicDraft, type Draft } from './desktop-config.ts';
+import { parseDraft, publicDraft, qqProbeSettings, type Draft } from './desktop-config.ts';
 import { createQQ, qqError, sender, wire, WEBHOOK_PATH } from './qq.ts';
 import { Store } from './store.ts';
 import { findCodex, samePath } from './rpc.ts';
@@ -58,7 +58,7 @@ export class DesktopService {
     try {
       try { this.prefs = preferences(); } catch (e) { this.cannotRead = true; throw e; }
       try { this.keys = unlock(this.prefs); } catch (e) { this.lockedVault = true; throw e; }
-      const s = settingsFrom(this.prefs, this.keys, {});
+      const s = settingsFrom(this.prefs, this.keys, {},{allowMissing:true});
       this.startSession(s);
       this.log('本机服务已就绪', 'ok');
       if (s.autoConnect && s.secret && s.appId) this.connect();
@@ -87,6 +87,7 @@ export class DesktopService {
       }
     });
     this.session = { s, store, bridge, codex };
+    if (s.unavailableProjects?.length) this.log('部分项目目录不可用，请在「项目与权限」中检查。','error');
     if (s.autoDesktop && bridge.bound) this.startDesktop(bridge,codex);
   }
 
@@ -97,7 +98,9 @@ export class DesktopService {
       this.log('Codex 桌面端已连接，原会话可直接接续','ok');
       // Older selections did not persist an originator. Recover it by ID from
       // the current account, without opening a tab or dispatching a task.
-      if (bridge.work?.snapshot().selected) await bridge.work.sessions.catalog(true);
+      const work=bridge.work;
+      const target=work?.snapshot().selected;
+      if (work && target) await work.sessions.catalog(true,target.id);
       this.notify();
     }).catch(e=>{
       if (this.session?.bridge===bridge && !this.ending) this.log(problem(e,'桌面端连接失败，请在 Codex 页重试。'),'error');
@@ -214,6 +217,7 @@ export class DesktopService {
     const bridge = session?.bridge;
     return {
       version: VERSION, connected: !!this.socket, status: this.status, since: this.since, fault: this.fault, invalid: this.invalid,
+      unavailableProjects:session?.s.unavailableProjects??[],
       bound: bridge?.bound ?? false, pair: this.status === 'online' ? bridge?.pair : undefined,
       busy: this.isBusy(), saving: this.saving,
       work: bridge?.work?.snapshot(), counts: this.counts, logs: this.logs, tray: this.prefs.minimizeToTray !== false,
@@ -262,7 +266,10 @@ export class DesktopService {
   }
 
   private async check(name?: string, draft?: Draft) {
-    const s = draft ? parseDraft(draft, this.prefs, this.keys).settings : this.needSession().s;
+    const s = !draft ? this.needSession().s : name==='qq'
+      ? qqProbeSettings(draft,this.prefs,this.keys)
+      : parseDraft({...draft,appId:'',secret:'',removeSecret:true,autoConnect:false,transport:'websocket',sandboxQQ:false,webhookPort:8787},
+          {projects:this.prefs.projects}, {}).settings;
     this.inspecting++;
     try {
       if (name === 'qq') {
@@ -282,6 +289,9 @@ export class DesktopService {
       const engine = new Codex(s);
       try {
         if (name!=='codex') throw new PublicError('不支持的检查项。');
+        if (s.unavailableProjects?.length && !Object.keys(s.projects).length) {
+          throw new PublicError('所有项目目录均不可用，请先在「项目与权限」选择一个有效目录。');
+        }
         const cwd=Object.values(s.projects)[0] ?? sampleDir;
         const info=await engine.doctor(cwd,s.sandbox);
         this.log('Codex 连接检查通过','ok');
@@ -304,6 +314,7 @@ export class DesktopService {
     const work = this.needWork();
     this.requireIdle();
     const target = work.snapshot();
+    if (target.needsProject) throw new PublicError('请先重新选择项目或会话。');
     if (!cwd || !samePath(cwd, target.cwd) || target.selected?.id !== (expected || undefined) ||
         !!target.selected?.fork !== fork || target.viaDesktop !== viaDesktop) {
       throw new PublicError('当前项目或会话已切换，请检查目标后再发送。');
@@ -340,8 +351,7 @@ export class DesktopService {
           const { s, store } = this.needSession();
           const wasRunning = !!this.socket;
           await this.dispose(true);
-          store.drop('owner');
-          store.drop('project');
+          store.unbind();
           this.startSession(s, store);
           if (wasRunning) this.connect();
           this.log('已解除原主人绑定');
@@ -420,7 +430,8 @@ if (import.meta.main) {
   async function shutdown(id?: number) {
     if (stopping) return;
     stopping = true;
-    setTimeout(() => process.exit(0), 8000).unref();
+    // Allow disconnect, a bounded turn interruption and the profile reset to finish.
+    setTimeout(() => process.exit(0), 16000).unref();
     try { await app.close(); }
     finally {
       if (id !== undefined) process.stdout.write(JSON.stringify({ id, ok: true }) + '\n', () => process.exit(0));

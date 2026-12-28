@@ -41,7 +41,8 @@ function rpc(method, params = {}) {
   });
 }
 function host() {
-  webview?.postMessage({ id:0, method:'host', params:{tray:state.tray!==false,busy:!!state.busy,dirty,online:state.status==='online'} });
+  webview?.postMessage({ id:0, method:'host', params:{tray:state.tray!==false,busy:!!state.busy,dirty,
+    desktopTask:!!state.work?.active && !!state.work.viaDesktop,online:state.status==='online'} });
 }
 let syncPending=false;
 webview?.addEventListener('message', event => {
@@ -140,7 +141,8 @@ async function sync() {
         state.work?.desktopState!==old.work?.desktopState || state.work?.viaDesktop!==old.work?.viaDesktop) net();
     if (!!old.work?.active !== !!state.work?.active) nav();
     const changed = old.work?.selected?.id !== state.work?.selected?.id || old.work?.selected?.fork !== state.work?.selected?.fork ||
-      state.work?.cwd !== old.work?.cwd || state.work?.viaDesktop !== old.work?.viaDesktop;
+      state.work?.cwd !== old.work?.cwd || state.work?.viaDesktop !== old.work?.viaDesktop ||
+      state.work?.needsProject !== old.work?.needsProject;
     const latest=state.work?.recent?.[0];
     const previous=old.work?.recent?.[0];
     const finished = !state.work?.active && (old.work?.active || previous?.state!==latest?.state || previous?.id!==latest?.id);
@@ -156,6 +158,7 @@ async function sync() {
         else drawFoot();
       }
       else updateClock();
+      if ($('qqTargetHint')) $('qqTargetHint').hidden=!state.work?.needsSelection;
       // A QQ favorite change does not change the target or produce a job. Refresh
       // from the local catalog without replacing the editor or requesting details.
       if (book.favoriteRevision!==state.work?.favoriteRevision) await refreshTitles(false);

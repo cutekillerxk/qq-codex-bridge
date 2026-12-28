@@ -120,12 +120,27 @@ test('历史检查覆盖提交说明，拒绝曾经提交过的本地配置',{sk
   assert.throws(()=>checkHistory(two.cwd),/未认可的文件名/);
 });
 
+test('发行说明引用本版更新日志、固定标签下的教程和全部下载附件',()=>{
+  const version=JSON.parse(read('package.json')).version as string;
+  const {source,portable}=assetNames(version);
+  const note=releaseNote(version,'a'.repeat(40),'test');
+  const changes=read('CHANGELOG.md').replaceAll('\r\n','\n').split(/^## /m)[1].trim();
+  assert.ok(changes.startsWith(version+'\n'));
+  assert.equal(note.split('## 这次更新\n\n')[1].split('\n\n## 首次使用')[0],changes.slice(version.length).trim());
+  for (const file of [portable,source,'SHA256SUMS.txt']) assert.ok(note.includes('/releases/download/v'+version+'/'+file+')'));
+  for (const file of ['docs/qq-bot-setup.md','README.md#升级和本机数据','docs/开发与验收.md#校验下载']) {
+    assert.ok(note.includes('/blob/v'+version+'/'+file+')'));
+  }
+  const otherVersion=version==='1.2.3'?'1.2.4':'1.2.3';
+  assert.throws(()=>releaseNote(otherVersion,'a'.repeat(40),'test'),/CHANGELOG/);
+});
+
 test('附件清单绑定版本、提交及两份压缩包，识别篡改和多余附件',t=>{
   const dir=temp(t);
   const assets=join(dir,'assets');
   mkdirSync(assets);
   const write=(name:string,content:Buffer|string)=>writeFileSync(join(assets,name),content);
-  const version='1.2.3', head='a'.repeat(40);
+  const version=JSON.parse(read('package.json')).version as string, head='a'.repeat(40);
   const {source,portable}=assetNames(version);
   const bin=Buffer.from('test portable'),zip=Buffer.from('test source');
   const digest=(data:Buffer)=>createHash('sha256').update(data).digest('hex');

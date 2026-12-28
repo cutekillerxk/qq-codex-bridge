@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-export const VERSION = '2.4.2';
+export const VERSION = '2.4.3';
 
 export type Sandbox = 'read-only' | 'workspace-write';
 export type Settings = {
@@ -11,6 +11,7 @@ export type Settings = {
   dataDir: string;
   workEnabled: boolean;
   projects: Record<string, string>;
+  unavailableProjects?: string[];
   sandbox: Sandbox;
   codexBin?: string;
   model?: string;
@@ -31,7 +32,8 @@ export type Message = {
   time: number;
 };
 export type Send = (message: Message, text: string, sequence: number) => Promise<void>;
-export type Reply = ((text: string) => Promise<void>) & { failed?: () => boolean };
+export type Receipt = 'accepted'|'failed'|'expired'|'unknown';
+export type Reply = ((text: string) => Promise<void>) & { failed?: () => boolean; delivery?: () => Receipt };
 export type ThreadInfo = {
   id: string; title: string; updated: number; active: boolean; cwd?: string;
   created?: number; model?: string; preview?: string; project?: string; chatOnly?: boolean; desktopSource?: boolean;
@@ -50,12 +52,14 @@ export type Task = {
   onThread?: (id: string) => void;
   onProgress?: (text: string, kind?: 'step' | 'comment') => void;
   onSteer?: (steer: (text: string) => Promise<void>) => void;
+  onRecoveryIssue?: (message:string) => void;
+  onStopConfirmed?: (state:'withdrawn'|'stopped') => void;
 };
 export interface Engine {
   desktop?: DesktopLink;
   work(task: Task): Promise<string>;
   list(cwd: string): Promise<ThreadInfo[]>;
-  library?(cwd: string, refresh?: boolean): Promise<ThreadInfo[]>;
+  library?(cwd: string, refresh?: boolean, onlyId?: string): Promise<ThreadInfo[]>;
   detail?(cwd: string, id: string, cursor?: string): Promise<Conversation>;
   peek(cwd: string, id: string): Promise<string>;
   repair?(cwd: string, id: string): Promise<boolean>;

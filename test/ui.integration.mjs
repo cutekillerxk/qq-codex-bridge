@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.2',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.3',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -67,6 +67,10 @@ try {
       listener({data:{event:'change'}});
     };
     window.testCalls=[];
+    window.receiveFailure=()=>{
+      state.counts.received++;state.counts.failures++;state.counts.lastIn=Date.now();
+      listener({data:{event:'change'}});
+    };
     const externalReplies=new Map();
     window.desktopResponse=(id,text,focus=true)=>{
       const row=rows.find(item=>item.id===id);
@@ -75,6 +79,13 @@ try {
       if (focus) window.dispatchEvent(new Event('focus'));
     };
     window.setDesktopAvailable=enabled=>{state.work.desktopAvailable=enabled;listener({data:{event:'change'}});};
+    window.setWaiting=flag=>{state.work.needsSelection=flag;listener({data:{event:'change'}});};
+    const existingWork=state.work;
+    window.projectsUnavailable=flag=>{
+      state.work=flag?undefined:existingWork;
+      state.unavailableProjects=flag?['示例']:[];
+      listener({data:{event:'change'}});
+    };
     const host={
       addEventListener(_,callback){listener=callback;},
       postMessage({id,method,params:p}){
@@ -135,6 +146,7 @@ try {
           default:result='操作已完成';
         }
         const reply=()=>listener({data:{id,ok:true,result:structuredClone(result)}});
+        if (method==='save' && window.delaySave) {window.resumeSave=reply;return;}
         if (method==='test' && window.delayQQCheck && p.name==='qq') { window.heldCheck=reply;return; }
         setTimeout(reply,10);
       },
@@ -260,6 +272,12 @@ try {
   assert.ok((await page.locator('#context').innerText()).includes('桌面端已同步第一轮'));
   assert.deepEqual(await page.locator('#input').evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd]),
     [true,'保留尚未提交的草稿',2,5]);
+  for (const waiting of [true,false]) {
+    await page.evaluate(flag=>window.setWaiting(flag),waiting);
+    await page.locator('#qqTargetHint').waitFor({state:waiting?'visible':'hidden'});
+    assert.deepEqual(await page.locator('#input').evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd]),
+      [true,'保留尚未提交的草稿',2,5]);
+  }
   await page.locator('#turns').evaluate(el=>{el.scrollTop=0;});
   await page.evaluate(()=>window.desktopResponse('s2','桌面端已同步第二轮'));
   await page.locator('#latestUpdate').waitFor();
@@ -289,11 +307,31 @@ try {
   await page.locator('[data-key=autoDesktop]').isChecked().then(checked=>assert.ok(checked));
   assert.equal(await page.locator('[data-page=games], #field-gameKey').count(),0);
   await nav('monitor');await shot('monitor');
+  await page.evaluate(()=>window.setWaiting(true));
+  await page.locator('#body').getByText('QQ 待选择',{exact:true}).waitFor();
+  await page.evaluate(()=>window.setWaiting(false));
+  await page.locator('#body').getByText('QQ 待选择',{exact:true}).waitFor({state:'hidden'});
+  await page.evaluate(()=>window.receiveFailure());
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.metrics strong')).map(e=>e.textContent).join(',')==='8,8,1');
   await action('result','12').click();
   await page.locator('#modal .bodyText').filter({hasText:'最后一行 <img src=x>'}).waitFor();
   assert.equal(await page.locator('#modal img').count(),0);
   assert.ok(await page.locator('#modal .bodyText').evaluate(t=>t.scrollHeight>t.clientHeight));
   await action('okDialog').click();
+  await nav('codex');
+  await page.evaluate(()=>{window.delaySave=true;});
+  await page.locator('#field-model').fill('model-a');
+  await action('save').click();
+  await page.waitForFunction(()=>!!window.resumeSave);
+  await page.locator('#field-model').fill('model-b');
+  await page.keyboard.press('Control+s');
+  await page.evaluate(()=>{window.delaySave=false;window.resumeSave();});
+  await page.locator('button[data-action=save]:enabled').waitFor();
+  assert.equal(await page.locator('#field-model').inputValue(),'model-b');
+  assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='save'&&c.p.draft.model==='model-b').length),0);
+  await action('save').click();
+  await page.waitForFunction(()=>document.querySelector('[data-action=save]')?.textContent.includes('已保存'));
+  assert.equal(await page.locator('#field-model').inputValue(),'model-b');
   await nav('help');
   await page.getByText('在 QQ 里这样说',{exact:true}).waitFor();
   await page.getByText('继续上次的论文修改，先检查摘要',{exact:true}).waitFor();
@@ -327,6 +365,14 @@ try {
   await page.evaluate(()=>window.setPendingThread(false));
   await page.locator('#heading h2').filter({hasText:'已写入的第一轮'}).waitFor();
   await page.locator('#input').waitFor();
+  await page.evaluate(()=>window.projectsUnavailable(true));
+  await page.locator('#turns').getByText('发送已暂停',{exact:true}).waitFor();
+  assert.equal(await page.locator('#input').count(),0);
+  await page.locator('#turns').getByText('打开项目设置',{exact:true}).click();
+  await page.locator('#body').getByText(/项目目录不可用.*示例/).waitFor();
+  await page.evaluate(()=>window.projectsUnavailable(false));
+  await page.waitForFunction(()=>!!state.work);
+  await nav('chats');await page.locator('#input').waitFor();
   await page.locator('#search').fill('溯源测试关键字');
   assert.equal(await page.locator('.thread').count(),1);
   await page.locator('#search').fill('');
