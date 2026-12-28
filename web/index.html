@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>QQ Codex</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="icons.js" defer></script>
+  <script src="sessions.js" defer></script>
+  <script src="settings.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside id="rail">
+    <div class="brand"><svg viewBox="0 0 64 64" width="36" aria-hidden="true">
+      <defs><linearGradient id="blue" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#498aff"/><stop offset="1" stop-color="#304ddd"/></linearGradient></defs>
+      <path fill="url(#blue)" d="M17 2h30q15 0 15 15v26q0 15-15 15H29l-12 5v-5Q2 58 2 43V17Q2 2 17 2"/>
+      <path d="m18 20 11 10-11 10m16 0h12" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="5.5"/>
+      <circle cx="45" cy="21" r="4" fill="#7fffd4"/>
+    </svg><span>QQ Codex</span></div>
+    <nav id="nav" aria-label="主导航"></nav>
+    <div id="railBottom"><div id="net"></div></div>
+  </aside>
+  <main id="main">
+    <section id="inbox" hidden>
+      <div id="listPane">
+        <div class="listTop">
+          <div class="titleRow"><h1>会话</h1><span id="count"></span><div class="flex"></div>
+            <button class="ghost" id="starred" data-action="starred" aria-pressed="false" title="仅显示收藏的会话"><span data-icon="star"></span>收藏</button>
+            <button class="iconButton" data-action="refresh" title="刷新列表" aria-label="刷新列表" data-icon="refresh"></button>
+            <button class="iconButton primary" data-action="new" title="新建会话" aria-label="新建会话" data-icon="plus"></button>
+          </div>
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索标题、项目或首条提问" autocomplete="off" aria-label="搜索标题或项目"><kbd>Ctrl K</kbd></label>
+          <div class="filters">
+            <select id="filter" aria-label="筛选项目"><option value="">全部项目</option></select>
+            <select id="when" aria-label="按更新时间筛选"><option value="">全部时间</option><option value="today">今天</option><option value="yesterday">昨天</option><option value="week">本周</option><option value="seven">近 7 天</option><option value="month">近 30 天</option></select>
+            <button class="link" data-action="current" id="locate">定位当前</button>
+          </div>
+        </div>
+        <div id="items" tabindex="0" aria-label="会话列表"></div>
+      </div>
+      <div id="reader">
+        <div id="heading"></div>
+        <div id="context"></div>
+        <div id="turns" tabindex="0" aria-label="对话内容"></div>
+        <div id="foot"></div>
+      </div>
+    </section>
+    <section id="page" hidden><div id="pageTop"></div><div id="scroll"><div id="body"></div></div></section>
+    <div id="loading">正在读取本机设置…</div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal"><div id="modalBody"></div></dialog>
+</body>
+</html>

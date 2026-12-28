@@ -1,0 +1,298 @@
+'use strict';
+const settingPages = ['qq','projects','codex' ];
+const descriptions = {
+  monitor:'查看当前工作和最近任务，修改执行中的要求。',
+  qq:'管理连接、私聊绑定和桌面运行方式。',
+  projects:'选择可以操作文件的目录，控制 QQ 能看到哪些会话。',
+  codex:'使用本机已登录的 Codex，测试连接不会产生模型回复。',
+  logs:'只记录本次启动后的连接和收发状态，不记录对话正文。',
+  help:'直接在已绑定的机器人私聊里说中文。普通消息会交给当前的 Codex 会话。',
+};
+function panel(title,shape,body,extra='') {
+  return `<section class="panel"><div class="sectionTitle">${icon(shape,19)}<h2>${esc(title)}</h2><div class="flex"></div>${extra}</div>${body}</section>`;
+}
+const note = (text,cls='')=>`<div class="notice ${cls}">${icon(cls?'warning':'help',17)}<span>${esc(text)}</span></div>`;
+function inputField(key,label,opts={}) {
+  const type = opts.type || 'text';
+  const value = draft[key]??'';
+  const id = 'field-'+key;
+  const control = type==='select' ? `<select id="${id}" data-key="${key}">${Object.entries(opts.values).map(([k,v]) =>
+    `<option value="${esc(k)}" ${value===k?'selected':''}>${esc(v)}</option>`).join('')}</select>` :
+    `<input id="${id}" type="${type}" data-key="${key}" placeholder="${esc(opts.hint)}" autocomplete="${type==='password'?'new-password':'off'}" spellcheck="false" ${type==='password'?'':('value="'+esc(value)+'"')} ${type==='number'?'min="'+opts.min+'" max="'+opts.max+'" step="1"':''}>`;
+  return `<div class="field ${opts.span?'span':''}"><label class="caption" for="${id}">${esc(label)}</label><div class="line">${control}${opts.action||''}</div>${opts.help?'<small>'+esc(opts.help)+'</small>':''}</div>`;
+}
+function toggleField(key,label,help) {
+  return `<label class="switchRow"><span><b>${esc(label)}</b><small>${esc(help)}</small></span><input type="checkbox" role="switch" data-key="${key}" ${draft[key]?'checked':''}></label>`;
+}
+const selectField = (key,label,values,help='',span=false)=>inputField(key,label,{type:'select',values,help,span});
+const numberField = (key,label,min,max,help='')=>inputField(key,label,{type:'number',min,max,help});
+function secretField(key,title) {
+  const has=config.hasSecret;
+  const remove='removeSecret';
+  const reuse=has&&draft.appId===config.appId&&!draft[remove];
+  const action=has ? button('forget',draft[remove]?'撤销清除':'清除','','ghost',remove) : '';
+  return inputField(key,title,{ type:'password',hint:reuse?'已保存，留空不变':draft[remove]?'保存后清除':'请输入密钥',action,
+    help:reuse?'更换密钥时再填写，原值不会回显。':'仅保存在当前 Windows 用户下。' });
+}
+function makePairBox() {
+  if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">仅此 QQ 私聊可以查看会话和控制工作。</div></div>${button('unbind','解除绑定','','danger')}</div>`;
+  if (!state.pair) return `<div class="entry"><div><b>尚未绑定</b><div class="fine">先连接机器人，再将一次性配对指令发到它的私聊。</div></div>${button('pair','生成配对码','refresh','', '',!state.connected)}</div>`;
+  return `<p>请在自己的 QQ 私聊中发送以下指令。有效期 10 分钟，请勿转发。</p>
+    <div class="row"><span class="pairCode">/绑定 ${esc(state.pair.value)}</span>${button('pair','刷新配对码','refresh','ghost')}</div>`;
+}
+function setupGuide() {
+  if (state.bound && config.workEnabled && config.localHistory) return '';
+  const credentials=!!(config.appId && config.hasSecret && !state.invalid);
+  const step=!credentials?0:!state.bound?1:2;
+  const steps=['连接机器人','绑定自己的 QQ','选择会话范围'];
+  const tip=step===0?'填好 AppID 和 AppSecret，测试凭据后点击右上角“保存更改”。请勿把密钥发到 QQ。'
+    :step===1?state.connected?'在下方找到一次性配对指令，只发到自己机器人的私聊里。':'点击下方“连接 QQ”，再在私聊里绑定机器人。'
+    :'已绑定。想接着电脑上的对话聊，可以开启会话历史，选择范围并保存。需要桌面原权限时，再到 Codex 开启自动连接。';
+  const jump=step===2?button('nav','项目与权限','folder','link','projects'):'';
+  return `<div class="setupGuide"><ol aria-label="首次连接">${steps.map((label,i)=>
+    `<li ${i===step?'aria-current="step"':''} class="${i<step?'done':''}"><span>${i<step?icon('check',14):i+1}</span>${label}</li>`).join('')}</ol>
+    <div class="line"><span class="flex">${tip}</span>${jump}</div></div>`;
+}
+function connectionLabel() {
+  const connected = state.connected && state.status!=='error';
+  return `<div class="line"><i class="dot ${esc(state.status)}"></i>${esc(labels[state.status])}<div class="flex"></div>
+    ${button('toggle',connected?'断开连接':'连接 QQ','power',connected?'':'primary')}</div>` + (state.fault ? note(state.fault,'warn') : '');
+}
+function qqSettings() {
+  const web = draft.transport==='webhook';
+  return '<div id="setupGuide" aria-live="polite">'+setupGuide()+'</div>'+panel('QQ 连接','robot',`<div class="formGrid">
+    ${inputField('appId','AppID',{hint:'机器人数字 ID',help:'在 QQ 开放平台的开发设置中获取。'})}
+    ${secretField('secret','AppSecret')}
+    ${selectField('transport','接收方式',{websocket:'WebSocket 长连接',webhook:'Webhook 回调'})}
+    ${web?numberField('webhookPort','本地端口',1,65535):'<div class="field"><span class="caption">接入环境</span><select aria-label="接入环境" data-key="sandboxQQ" data-boolean="true"><option value="false">常规入口</option><option value="true" '+(draft.sandboxQQ?'selected':'')+'>旧版沙箱</option></select></div>'}
+    ${web?toggleField('sandboxQQ','使用旧版沙箱','仅供仍有旧版沙箱的机器人。'):''}
+    </div>${web?note('请将公网 HTTPS 回调转发至 http://127.0.0.1:'+draft.webhookPort+info.webhookPath):''}
+    <div class="row">${button('test','测试 QQ 凭据','shield','','qq')}<span class="fine">只验证凭据，不发消息。</span></div>
+    <div class="bar" id="connection"></div>`)
+    +panel('私聊绑定','lock','<div id="pairBox">'+makePairBox()+'</div>')
+    +panel('桌面运行','tune',
+      toggleField('autoConnect','打开应用时自动连接','启动 QQ Codex 后自动接收机器人消息。')
+      +toggleField('minimizeToTray','关闭窗口时收至托盘','点右上角关闭后继续运行。右键托盘图标可退出。')
+      +`<div class="entry"><div><b>本机数据目录</b><div class="fine">${esc(info.configDir)}</div></div><div class="actionRow">${button('restart','重启工作台','refresh')}${button('quit','退出应用','power')}</div></div>`);
+}
+function projectSettings() {
+  const projects = draft.projects.map((p,i)=>
+    `<div class="projectRow"><input data-project="${i}" data-attr="name" maxlength="24" aria-label="项目名称 ${i+1}" value="${esc(p.name)}" placeholder="项目名称">
+      <input data-project="${i}" data-attr="path" aria-label="目录 ${i+1}" value="${esc(p.path)}" placeholder="选择或粘贴目录" title="${esc(p.path)}">
+      ${button('folder','浏览','folder','',String(i))}${smallButton('removeProject','移除项目','trash',String(i))}</div>`).join('');
+  return panel('访问范围','shield',
+    toggleField('workEnabled','启用私聊任务','只允许绑定的主人使用。关闭后暂停项目任务和历史会话访问。')
+    +toggleField('localHistory','允许查看历史会话','仅绑定的主人可以通过 QQ 查看标题、摘要和问答原文。')
+    + selectField('historyScope','会话范围',{all:'当前 Codex 账号的本地会话',projects:'只显示下方已配置项目'},'普通桥接只在已配置目录启用文件工具。桌面接续会沿用原权限，包括自动接续。',true))
+    +panel('工作项目','folder',`<p class="help">可为项目设置便于在 QQ 中使用的简称。移除只取消授权，不会删除文件。</p>
+      ${projects}<div class="actionRow">${button('addProject','添加项目','plus','','',draft.projects.length>=20)}
+      ${button('useExample','使用示例','','ghost')}<div class="flex"></div><span class="fine">${draft.projects.length} / 20</span></div>`)
+    +panel('文件操作','lock',selectField('sandbox','已配置项目的执行权限',{'read-only':'只读','workspace-write':'允许写入工作区'},'只读可以读取文件并运行只读命令。写入权限会应用到上述所有项目。',true)
+      + (draft.sandbox==='workspace-write'?note('已开启写入。请只添加信任的项目目录，并在修改前做好版本备份。','warn'):''));
+}
+function desktopPanel() {
+  const w=state.work;
+  if (!w || !config.localHistory) return note('在「项目与权限」里打开私聊任务和会话历史并保存后，可以在此接续 Codex 桌面端会话。');
+  const ds=w.desktopState;
+  const label={ready:'已连接',connecting:'连接中',error:'连接异常'}[ds]||'未连接';
+  return panel('Codex 桌面端','terminal',toggleField('autoDesktop','启动时自动连接，切换后直接续聊',
+    '仅对已绑定的主人私聊生效。切换后直接发消息即可，桌面端迟迟未接收时才会打开原会话。重启后保留此设置。')+
+    `<p>桌面接续沿用原会话权限和工具，可能读写文件。普通桥接仍使用工作台权限。发 /退出接续 可单独切回普通桥接。</p>
+    ${w.desktopAvailable ? `${w.desktopIssue?note(w.desktopIssue,'warn'):''}<div class="row">
+      ${button('connectDesktop',ds==='connecting'?'正在连接':'重新连接','refresh','ghost','',w.busy||ds==='connecting')}
+      ${button('desktopLink',w.viaDesktop?'退出桌面接续':'接续当前会话','swap','',w.selected?.id||'',!w.selected?.id||w.selected?.fork||w.busy)}
+      </div><p class="fine">${esc(w.selected ? (w.viaDesktop?'桌面端原权限 · ':'工作台权限 · ')+(w.selected.title||'当前会话') : '请先切换到已有会话')}</p>` :
+      note('这台电脑暂时无法使用 Windows 桌面接续，普通桥接仍然可用。')}
+    <details><summary>如何在两端继续同一段对话？</summary><p>开启自动连接并保存。在 QQ 私聊说“查看历史会话”，再说“切换到第三个”，也可以直接说“继续上次的论文修改”。收到摘要后直接提问。说“查看详情”可核对原文。桌面接续时 /停止 只停止等待。</p></details>`,
+    tag(label,ds==='ready'?'ok':ds==='error'?'gold':'gray'));
+}
+function codexSettings() {
+  return panel('本机 Codex','terminal',`<div class="formGrid">
+    ${inputField('codexBin','Codex 程序',{span:true,hint:'留空自动检测 codex.exe',action:button('binary','浏览','folder'),help:info.binary?'当前程序  '+info.binary:'未自动发现程序，可手动选择 codex.exe 或 codex.js。'})}
+    ${inputField('model','工作模型',{hint:'留空跟随本机 Codex 设置',help:'填写本机账号支持的模型 ID。'})}
+    ${numberField('timeoutMinutes','任务时限（分钟）',1,720,'1 到 720 分钟。桌面接续超时只停止等待。')}</div>
+    <div class="row">${button('test','检查本机环境','shield','','codex')}<span class="fine">使用首个配置的项目检查登录与沙箱。</span></div>`)
+    +'<div id="desktopPanel">'+desktopPanel()+'</div>'
+    +panel('旧版权限修复','chat',`<p>普通桥接完成后使用内置只读权限保存会话。旧版创建的会话如果提示找不到权限配置，可先在会话列表切换到该会话，再检查修复。</p>
+    <div class="row">${button('repair','检查当前会话','refresh','', '',!state.work?.selected?.id)}<span class="fine">不会追加对话或重新执行任务。</span></div>`)
+    +panel('本机环境','code',`<div class="entry"><b>运行时</b><span class="muted">Node.js ${esc(info.node)}</span></div>
+      <div class="entry"><div><b>会话来源</b><div class="fine">本机 Codex App Server · 当前账号 · 未归档会话</div></div></div>`);
+}
+function monitorPage() {
+  const w=state.work,a=w?.active;
+  const work = w ? panel('当前会话','chat',`<h2>${esc(w.selected?.title || (w.selected?'已选择历史会话':'下一条消息将新建会话'))}</h2>
+     <div class="sub">${tag(w.mode,'gray')}<span>${icon('folder',14)}${esc(w.project)}</span></div>
+     <div class="row">${button('nav','进入会话','chat','primary','chats')}${button('chooseProject','切换项目','folder','','',!!a)}
+     ${w.selected ? button('new','新建会话','plus','','',!!a):''}</div>`,tag(a?'任务运行中':'空闲',a?'ok':'gray'))
+    +(a?panel('任务 #'+a.id,'terminal',`<div class="line"><b>${esc(a.stage)}</b><span class="muted" data-clock="${a.started}">${duration(a.started)}</span></div>
+      ${a.progress?note(a.progress):''}<div>${a.activity.map(line=>'<div class="logRow">'+esc(line)+'</div>').join('')}</div>
+      <div class="row">${button('steer','补充要求','plus','','',!a.canSteer)}${button('stop',w.viaDesktop?'停止等待':'停止任务','stop','danger')}
+      ${w.queue?button('clearQueue','清空排队（'+w.queue+'）'):''}</div>`):'')
+    +panel('最近任务','clock',w.recent.map(job=>`<div class="entry"><div><b>#${job.id}　${esc(job.state)}</b> <span class="fine">${esc(date(job.at,true))}</span></div>
+      ${button('activity','步骤','','ghost',String(job.id))}${button('result','结果','right','',String(job.id))}</div>`).join('')||'<p>当前项目还没有任务。你可以在 QQ 私聊或会话页中发消息。</p>') :
+      note('私聊任务已暂停，可在「项目与权限」中开启。');
+  const c=state.counts;
+  return work+panel('QQ 机器人','robot',`${connectionLabel()}<div class="metrics">${[['收到事件',c.received],['回复受理',c.delivered],['回复失败',c.failures]].map(([key,value])=>'<div><span class="muted">'+key+'</span><strong>'+value+'</strong></div>').join('')}</div>`);
+}
+function logPage() {
+  return panel('本次运行','log',state.logs.map(log=>`<div class="logRow ${esc(log.type)}"><time>${esc(new Date(log.time).toLocaleTimeString('zh-CN',{hour12:false}))}</time><i class="dot ${esc(log.type)}"></i><div>${esc(log.text)}</div></div>`).join('')||'<p>目前没有记录。</p>',button('clearLogs','清空记录','trash','ghost'));
+}
+function helpPage() {
+  const rows=list=>list.map(([cmd,text])=>`<div class="helpRow"><code>${esc(cmd)}</code><span>${esc(text)}</span></div>`).join('');
+  return panel('在 QQ 里这样说','chat',rows([
+    ['查看历史会话','按最近更新时间列出会话。说“下一页”可以翻页。'],
+    ['看看昨天的会话','按本机日期筛选。也能说“本周的会话”“找昨天的论文会话”。'],
+    ['查看示例项目的会话','把“示例”换成工作台中的项目名，只看这个项目的会话。'],
+    ['看看第三个','只预览。看完说“接着这条聊”，或者“返回列表”。'],
+    ['切换到第三个','按本页位置选择，自动回顾进展。刚看完列表，直接回编号也行。'],
+    ['继续上次的论文修改','匹配标题、项目或开场提问。目标明确时直接接续，有多条时选一个。'],
+    ['继续上次的论文修改，先检查摘要','切换后直接处理逗号后面的任务。目标不明确时不发送任务。'],
+    ['回到上一个会话','返回上次切换前的会话。想留在原处就说“取消选择”。'],
+    ['收藏当前会话','可在电脑点标题旁的星标。说“查看收藏”能看到同一份收藏夹。'],
+    ['上次聊到哪了','回顾最新进展。说“查看详情”看原文。'],
+    ['现在进度怎么样','查看当前任务状态。说“查看结果”取回当前会话的答复。'],
+    ['新建一个会话','保留旧记录，下一条消息开始新对话。']
+  ])+'<p class="fine">机器人私聊中说“怎么用”也能看到例子。</p>')
+    +panel('更多会话操作','chat',rows([
+    ['/历史','按更新时间查看会话。序号保留 15 分钟。'],['/搜索 项目名','按标题、项目或开场提问筛选，支持关键词。'],
+    ['/详情 2','阅读第 2 条会话。预览不会切换。'],['/下一页　/上一页','翻看列表或对话。详情页还可以发 /更早、/返回。'],
+    ['/切换 2','切换到第 2 条并查看本机生成的摘要。接着直接发送文字。'],['/上下文','回顾当前会话的目标、最近提问与答复。'],
+    ['/桌面接续','开启自动连接后，切换桌面会话即可直接发消息。/退出接续 恢复工作台权限。'],
+    ['/分支 2','下一条消息从该会话复制出独立分支。'],['/新建','保留上一段会话，准备开始新会话。'],['/项目 名称','切换到已配置的工作项目。']]))
+    +panel('远程控制任务','terminal',rows([
+      ['/状态　/动态','查看任务进度和最近执行的步骤。'],['/补充 先写测试','调整正在运行的任务。'],['/排队 内容','在当前任务后继续，最多 3 条。'],
+      ['/停止','停止并清空队列，已经执行的操作不会撤销。'],['/任务记录','查找当前项目的任务编号。'],['/结果 12 2','查看任务 12 的第 2 页。'],
+    ]))
+    +panel('使用提示','shield',`<p>QQ 和工作台共用一个目标会话。普通桥接按项目权限执行，桌面接续使用原会话的权限和工具。请等一端执行结束后再在另一端发消息。</p>
+      <details><summary>在外面使用时要注意什么？</summary><p>电脑需保持开机联网，应用需保持运行。息屏不影响处理，休眠或退出工作台会断开连接。长任务的回复可能超过 QQ 的被动回复窗口，可说“查看结果”查询当前会话。</p></details>
+      <details><summary>历史列表不完整怎么办？</summary><p>检查本机登录账号、历史范围和项目目录。已归档、临时、其他账号和云端独有会话不列入当前列表。先刷新再搜索。</p></details>
+      <details><summary>在哪里管理所有设置？</summary><p>在左侧配置页统一调整，多个页面的修改可以一起保存。AppSecret使用 Windows 当前用户保护。目录及本机的历史正文请按私人数据保管。</p></details>`);
+}
+function refreshButtons() {
+  if ($('saveButtons')) $('saveButtons').innerHTML = (dirty ? button('undo','撤销','','ghost'):'')+
+    button('save',dirty?'保存更改':'已保存','check','primary','',!dirty);
+}
+function markDirty() {
+  dirty = true;
+  refreshButtons(); host();
+}
+function renderSettings() {
+  const body = $('body');
+  const fn = {qq:qqSettings,projects:projectSettings,codex:codexSettings,monitor:monitorPage,logs:logPage,help:helpPage}[page];
+  if (!fn) return;
+  body.innerHTML = (state.invalid ? note(state.invalid,'error'):'') + fn();
+  if (page==='qq') {
+    $('connection').innerHTML=connectionLabel();
+    $('connection').className='statusLine';
+  }
+  for (const key of ['secret']) if ($('field-'+key)) $('field-'+key).value=draft[key]??'';
+}
+function drawPage() {
+  $('pageTop').innerHTML = `<div class="line"><div class="flex"><h1>${esc(navs[page][0])}</h1>
+    <div class="muted">${esc(descriptions[page])}</div></div><div class="actionRow" id="saveButtons" ${settingPages.includes(page)?'':'hidden'}></div></div>`;
+  refreshButtons();
+  renderSettings();
+}
+function updatePage(old) {
+  const netChange=old.status!==state.status||old.fault!==state.fault||old.connected!==state.connected;
+  if (page==='qq') {
+    if (old.pair?.value!==state.pair?.value||old.bound!==state.bound||netChange) $('pairBox').innerHTML=makePairBox();
+    if (old.bound!==state.bound||netChange) $('setupGuide').innerHTML=setupGuide();
+    if (netChange) $('connection').innerHTML=connectionLabel();
+  }
+  if (page==='codex' && $('desktopPanel') && (old.work?.viaDesktop!==state.work?.viaDesktop ||
+    old.work?.selected?.id!==state.work?.selected?.id || old.work?.selected?.fork!==state.work?.selected?.fork ||
+    old.work?.desktopAvailable!==state.work?.desktopAvailable || old.work?.busy!==state.work?.busy ||
+    old.work?.desktopState!==state.work?.desktopState || old.work?.desktopIssue!==state.work?.desktopIssue)) {
+    $('desktopPanel').innerHTML=desktopPanel();
+  }
+  if (page==='monitor' && (netChange || JSON.stringify(state.work)!==JSON.stringify(old.work) || state.counts.lastOut!==old.counts.lastOut)) renderSettings();
+  if (page==='logs' && JSON.stringify(old.logs)!==JSON.stringify(state.logs)) renderSettings();
+  updateClock();
+}
+document.getElementById('body').addEventListener('input',e=>{
+  const t=e.target, key=t.dataset.key;
+  if (key) {
+    const value=t.type==='checkbox'?t.checked:t.type==='number'?t.value===''?'':Number(t.value):t.dataset.boolean?t.value==='true':t.value;
+    draft[key]=value;
+    if (key==='secret' && value) draft.removeSecret=false;
+
+    markDirty();
+    if (['transport','sandbox'].includes(key)) renderSettings();
+    return;
+  }
+  if (t.dataset.project!==undefined) {
+    draft.projects[Number(t.dataset.project)][t.dataset.attr]=t.value;
+    markDirty();
+  }
+});
+document.getElementById('body').addEventListener('change',e=>{
+  if (e.target.dataset.key==='appId') {
+    const id=draft.appId.trim();
+    if (id!==config.appId && !draft.secret) $('field-secret').placeholder='新 AppID 需重新填写密钥';
+  }
+});
+async function saveAll() {
+  if (!dirty) return;
+  if (info.confirmReset && !await modal('备份后重新配置','原设置无法读取。继续会把原文件备份到数据目录，再保存新配置。','备份并保存','取消')) return;
+  if (!info.confirmReset && config.appId && draft.appId!==config.appId &&
+    !await modal('切换机器人','新的 AppID 使用独立的绑定和历史。请重新填写对应密钥。','切换并保存','取消')) return;
+  if (draft.sandbox==='workspace-write' && draft.workEnabled && (!config.workEnabled || config.sandbox!=='workspace-write' || JSON.stringify(config.projects)!==JSON.stringify(draft.projects)) &&
+    !await modal('确认项目写入范围','QQ 主人可以通过 Codex 修改下列项目文件。\n\n'+draft.projects.map(p=>p.name+'    '+p.path).join('\n'),'允许并保存','取消')) return;
+  const data=await rpc('save',{draft,confirm:info.confirmReset});
+  const keepDrafts=data.draft.appId===config.appId && data.draft.sandboxQQ===config.sandboxQQ && data.draft.localHistory && data.draft.workEnabled;
+  applyInfo(data);
+  clearBook(keepDrafts);
+  if (page==='chats') go('chats'); else drawPage();
+  nav(); net(); toast('设置已保存并应用');
+}
+const settingsActions = {
+  connectDesktop:async()=>{try {toast(await rpc('connectDesktop'));}finally{await sync();}},
+  save:saveAll,
+  undo:()=>{ draft=structuredClone(config); dirty=false; host(); drawPage(); toast('已撤销所有未保存的设置'); },
+  addProject:()=>{draft.projects.push({name:'',path:''});markDirty();renderSettings();$('body').querySelector('input[data-project="'+(draft.projects.length-1)+'"]')?.focus();},
+  removeProject:value=>{draft.projects.splice(Number(value),1);markDirty();renderSettings();},
+  useExample:()=>{
+    if (draft.projects.some(p=>p.path===info.sampleDir)) return toast('示例目录已在列表中');
+    draft.projects.push({name:'示例',path:info.sampleDir});markDirty();renderSettings();
+  },
+  folder:async value=>{
+    const p=draft.projects[Number(value)];
+    const path=await rpc('folder',{path:p.path});
+    if (!path) return;
+    p.path=path;
+    if (!p.name) p.name=path.split(/[\\/]/g).filter(Boolean).at(-1)?.replace(/[^\p{L}\d_.-]/gu,'-').slice(0,24)||'项目';
+    markDirty();renderSettings();
+  },
+  binary:async()=>{
+    const path=await rpc('binary',{path:draft.codexBin||info.binary});
+    if (path) {draft.codexBin=path;markDirty();renderSettings();}
+  },
+  test:async(name,t)=>{
+    const label=t.innerHTML;
+    t.innerHTML='<span class="spin">'+icon('refresh',15)+'</span>检查中…';
+    try { const result=await rpc('test',{name,draft}); await modal('检查通过',result); }
+    finally { t.innerHTML=label; }
+  },
+  repair:async()=>modal('桌面续聊检查',await workAction('/修复续聊')),
+  forget:key=>{draft[key]=!draft[key];draft.secret='';markDirty();renderSettings();},
+  pair:async()=>{await rpc('pair');await sync();},
+  unbind:async()=>{
+    if (await modal('解除主人绑定','当前主人将无法继续通过 QQ 访问本机。请用新配对码重新绑定。','解除绑定','取消',true)) {
+      await rpc('unbind',{confirm:true});
+      clearBook();await sync();toast('已解除绑定');
+    }
+  },
+  quit:()=>webview.postMessage({id:0,method:'quit'}),
+  restart:()=>webview.postMessage({id:0,method:'restart'}),
+
+
+  clearLogs:async()=>{await rpc('clearLogs');await sync();},
+  clearQueue:async()=>toast(await workAction('/清队列')),
+  steer:async()=>{
+    const form='<textarea rows="4" id="extra" placeholder="例如，先验证只读测试，再开始修改。" maxlength="8000"></textarea>';
+    if (await modal('补充当前任务','','发送补充','取消',false,form)) toast(await workAction('/补充',$('extra').value.trim()));
+  },
+  activity:async id=>modal('任务步骤',await workAction('/动态',id)),
+  result:async id=>modal('任务结果',await rpc('jobResult',{id})),
+};

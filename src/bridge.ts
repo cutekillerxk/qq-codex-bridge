@@ -1,0 +1,144 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { clean, command, digest, problem, trimTo, type Engine, type Message, type Reply, type Send, type Settings } from './core.ts';
+import { Store } from './store.ts';
+import { Work } from './work.ts';
+import { quickHelp } from './private-language.ts';
+
+const HELP = [
+  'QQ × Codex · 仅限已绑定私聊',
+  '/历史 看会话标题，/搜索 关键词 查标题、开场提问或项目。/上一页、/下一页 翻页。',
+  '说“查看收藏”“收藏当前会话”“回到上一个会话”快速找回原对话。',
+  '/详情 2 预览第 2 条，不切换。/返回 回到原列表。/更早 看更早的记录。',
+  '/切换 2 获取摘要，接着直接发文字。/上下文 看当前摘要，/分支 2 从副本继续。',
+  '开启自动连接后，切换到桌面会话可直接续聊，使用原权限和工具。/退出接续 恢复工作台权限。',
+  '/状态 查进度，/补充 内容 调整当前任务，/停止 中止并清空队列。',
+  '/动态 看最近操作，/动态 12 看任务步骤。',
+  '/排队 内容 追加下一轮，/队列 查看，/清队列 取消排队。',
+  '/结果 取最近结果，/任务记录 查任务号，/结果 12 2 取第 12 号任务第 2 页。',
+  '/新建 换新会话，/项目 列出可用目录，/项目 名称 切换。',
+  '/修复续聊 检查当前会话的旧版 QQ 临时权限，不发送模型请求。',
+].join('\n');
+
+const windowMs = 10 * 60_000;
+
+class RateLimit {
+  private windows = new Map<string, { started: number; n: number }>();
+  ok(key: string, count: number, interval: number) {
+    const now = Date.now();
+    let bucket = this.windows.get(key);
+    if (!bucket || now - bucket.started >= interval) {
+      if (this.windows.size >= 1500) {
+        for (const [id, old] of this.windows) if (now - old.started >= 60_000) this.windows.delete(id);
+        if (this.windows.size >= 1500 && !bucket) return false;
+      }
+      bucket = { started: now, n: 0 };
+      this.windows.set(key, bucket);
+    }
+    return ++bucket.n <= count;
+  }
+}
+
+function matchPair(actual: string, expected: string) {
+  return /^[a-f0-9]{12}$/i.test(actual) && timingSafeEqual(Buffer.from(actual.toUpperCase()), Buffer.from(expected));
+}
+
+export class Bridge {
+  private store: Store;
+  private settings: Settings;
+  private send: Send;
+  readonly work?: Work;
+  private pairing?: { value: string; expires: number };
+  private rate = new RateLimit();
+  private closing = false;
+  private pending = new Set<Promise<void>>();
+
+  constructor(settings: Settings, store: Store, engine: Engine, send: Send) {
+    this.store = store;
+    this.settings = settings;
+    if (settings.workEnabled) this.work = new Work(settings, store, engine);
+    this.send = send;
+  }
+  get bound() { return !!this.store.get<string>('owner'); }
+  get pendingCount() { return this.pending.size; }
+  get pair() { return !this.bound && this.pairing && this.pairing.expires > Date.now() ? this.pairing : undefined; }
+  issuePairCode(): string | undefined {
+    if (this.bound) return;
+    this.pairing = { value: randomBytes(6).toString('hex').toUpperCase(), expires: Date.now() + windowMs };
+    return this.pairing.value;
+  }
+
+  private replyTo(m: Message): Reply {
+    let n = 0;
+    let failed = false;
+    let chain = Promise.resolve();
+    const reply:Reply = text => {
+      if (this.closing || n >= 4) { failed=true; return Promise.resolve(); }
+      const seq = ++n;
+      const safe = trimTo(clean(text, [this.settings.secret]), 1100);
+      chain = chain.then(async () => {
+        if (this.closing || Date.now() - m.time >= 59 * 60_000) { failed=true; return; }
+        try { await this.send(m, safe || '（无文字）', seq); }
+        catch (error) { failed=true; console.warn(problem(error, 'QQ 回复未送达，工作结果可用 /结果 取回。')); }
+      });
+      return chain;
+    };
+    reply.failed=()=>failed;
+    return reply;
+  }
+
+  handle(m: Message): Promise<void> {
+    if (this.closing || !m.id || !m.sender || !Number.isFinite(m.time) ||
+        Date.now() - m.time > windowMs || m.time - Date.now() > 120_000) return Promise.resolve();
+    // Reject non-private envelopes before pairing, de-duplication or constructing a reply.
+    if (m.kind !== 'c2c' || m.group != null) return Promise.resolve();
+    const reply = this.replyTo(m);
+    const done = this.route(m, reply).catch(async error => {
+      console.error(problem(error, '消息处理失败，已隐藏内部错误详情。'));
+      await reply(problem(error));
+    });
+    this.pending.add(done);
+    void done.finally(() => this.pending.delete(done));
+    return done;
+  }
+
+  private async route(m: Message, reply: Reply) {
+    const raw = m.text.trim();
+    const { name, arg } = command(raw);
+    const user = digest(m.kind + '\0' + m.sender);
+    if (!this.rate.ok(user, 18, 10_000)) return;
+    const owner = this.store.get<string>('owner');
+    if (!owner) {
+      if (name !== '/绑定' && name !== '/pair') {
+        if (this.rate.ok('welcome', 5, 60_000) && this.store.accept(m)) await reply('请在电脑上启动桥接程序，再私聊发送窗口显示的 /绑定 指令。');
+        return;
+      }
+      if (!this.rate.ok('pair', 12, 60_000) || !this.store.accept(m)) return;
+      if (!this.pairing || Date.now() >= this.pairing.expires || !matchPair(arg, this.pairing.value)) {
+        return reply('配对码不正确或已过期，请在电脑的「QQ 机器人」里刷新配对码。');
+      }
+      this.store.put('owner', user);
+      this.pairing = undefined;
+      console.log('主人私聊已绑定。');
+      if (!this.work) return reply('绑定成功。私聊任务已暂停，可在电脑端「项目与权限」开启。');
+      return reply(this.settings.localHistory
+        ? '绑定成功。直接说“查看历史会话”，或告诉我你想做什么。说“怎么用”看例子。'
+        : '绑定成功。现在可以直接发文字。想接着电脑上的会话聊，请在工作台「项目与权限」中开启“允许查看历史会话”，保存后说“查看历史会话”。');
+    }
+    if (user !== owner || !this.store.accept(m)) return;
+    if (!raw) return reply('目前仅支持文字。');
+    if (raw.length > 8000) return reply('这条消息过长，请拆成更短的文字。');
+    if (name==='帮助' && !arg) return reply(quickHelp);
+    switch (name) {
+      case '/帮助': case '/help': return reply(HELP);
+      case '/绑定': case '/pair': return reply('此私聊已绑定。');
+    }
+    if (!this.work) return reply('私聊任务已暂停。请在工作台「项目与权限」中启用。');
+    return this.work.privateMessage(name, arg, raw, reply);
+  }
+
+  async close() {
+    this.closing = true;
+    this.work?.close();
+    await Promise.allSettled(this.pending);
+  }
+}

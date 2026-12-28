@@ -1,0 +1,18 @@
+{
+  "appId": "1234567890",
+  "sandboxQQ": false,
+  "transport": "websocket",
+  "webhookPort": 8787,
+  "workEnabled": true,
+  "projects": {
+    "实验": "D:\\work\\experiment",
+    "论文": "D:\\work\\paper"
+  },
+  "sandbox": "read-only",
+  "localHistory": false,
+  "historyScope": "all",
+  "autoConnect": true,
+  "autoDesktop": false,
+  "minimizeToTray": true,
+  "timeoutMinutes": 45
+}

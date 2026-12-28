@@ -1,0 +1,41 @@
+{
+  "name": "qq-codex-bridge-local",
+  "version": "2.4.0",
+  "private": true,
+  "description": "通过 QQ 私聊查看、切换并接续本机 Codex 会话",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "start": "node src/main.ts start",
+    "setup": "node src/main.ts setup",
+    "doctor": "node src/main.ts doctor",
+    "link": "node src/main.ts start --link-check",
+    "link-status": "node src/main.ts link-status",
+    "local": "node src/main.ts local",
+    "reset-owner": "node src/main.ts reset-owner",
+    "sandbox-check": "node test/sandbox.integration.ts",
+    "integration": "node test/live.integration.ts",
+    "test:continuity": "node test/continuity.integration.ts",
+    "test:ui": "node test/ui.integration.mjs",
+    "check:source": "node scripts/check-source.ts",
+    "package": "powershell.exe -NoProfile -NonInteractive -File scripts/package.ps1",
+    "check:package": "powershell.exe -NoProfile -NonInteractive -File scripts/check-package.ps1",
+    "build:desktop": "powershell.exe -NoProfile -NonInteractive -File scripts/build-desktop.ps1",
+    "check:ui": "node --check web/icons.js && node --check web/app.js && node --check web/sessions.js && node --check web/settings.js",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "verify": "npm run check && npm run check:ui && npm test"
+  },
+  "dependencies": {
+    "@tencent-connect/qqbot-nodejs": "1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.2",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "ws": "8.23.4"
+  }
+}
