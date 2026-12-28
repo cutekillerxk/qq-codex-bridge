@@ -43,6 +43,8 @@ try {
       Object.assign(state,{bound:false,status:'offline',connected:false,logs:[],counts:{received:0,delivered:0,failures:0}});
       Object.assign(state.work,{desktopState:'offline',recent:[],selected:undefined});
       Object.assign(draft,{localHistory:false,appId:'',hasSecret:false});
+      info.binary='D:\\示例安装位置\\codex.exe';
+      info.sampleDir=state.work.cwd=draft.projects[0].path='D:\\QQ-Codex-Bridge\\sample-project';
     }
     window.completePairing=()=>{
       state.bound=true;delete state.pair;
@@ -117,12 +119,13 @@ try {
             const {secret,...saved}=p.draft;
             info.draft={...saved,hasSecret:!!secret||saved.hasSecret};
             if (fresh && secret) Object.assign(state,{status:'online',connected:true,pair:{value:'DEMO00000000'}});
+            if (fresh && state.bound && saved.autoDesktop) state.work.desktopState='ready';
             state.work.autoDesktop=!!saved.autoDesktop;
             rows[2].autoResume=state.work.autoDesktop;result=info;break;
           }
           case 'connectDesktop':result='Codex 桌面端已连接。';break;
-          case 'test': result='连接检查通过';break;
-          case 'folder': result='D:\\demo\\检验';break;
+          case 'test': result=p.name==='qq'?'QQ 凭据有效，网关可用。未发送消息。':'示例版本 · chatgpt · 示例模型 · readOnly';break;
+          case 'folder': result=fresh?'D:\\我的项目\\练习':'D:\\demo\\检验';break;
           case 'desktopLink':state.work.viaDesktop=p.viaDesktop; result='接续方式已更新';break;
           case 'task':result=true;break;
           case 'action':result='已处理';break;
@@ -320,21 +323,67 @@ try {
   const activeStep=page.locator('.setupGuide [aria-current="step"]');
   await activeStep.filter({hasText:'连接机器人'}).waitFor();
   await shot('onboarding');
+  // Exercise the README in its actual order. Screenshots are rendered from
+  // the shipped UI, with only the isolated host above providing fake data.
+  const guideShot=async (name,locator)=>{
+    assert.equal(await page.locator('#field-secret').count() ? await page.locator('#field-secret').inputValue() : '','');
+    await locator.screenshot({path:join(output,name+'.png'),animations:'disabled'});
+  };
+  await nav('codex');
+  assert.equal(await page.locator('#field-codexBin').inputValue(),'');
+  assert.equal(await page.locator('#field-model').inputValue(),'');
+  assert.equal(await page.locator('#field-timeoutMinutes').inputValue(),'45');
+  await guideShot('first-codex',page.locator('#body .panel').first());
+  await action('test','codex').click();
+  await page.getByRole('heading',{name:'检查通过'}).waitFor();
+  assert.match(await page.locator('#modal .bodyText').innerText(),/readOnly/);
+  await action('okDialog').click();
+  await nav('qq');
+  assert.equal(await page.locator('#field-transport').inputValue(),'websocket');
+  assert.equal(await page.locator('[data-key=sandboxQQ]').inputValue(),'false');
   await page.locator('#field-appId').fill('12340000');
   await page.locator('#field-secret').fill('synthetic-value-never-saved');
+  await action('test','qq').click();
+  await page.getByText('QQ 凭据有效，网关可用。未发送消息。').waitFor();
+  await action('okDialog').click();
+  assert.equal(await page.locator('.pairCode').count(),0);
   await action('save').click();
   await activeStep.filter({hasText:'绑定自己的 QQ'}).waitFor();
   assert.equal(await page.locator('#field-secret').inputValue(),'');
   await page.locator('.pairCode').waitFor();
+  await nav('monitor');await nav('qq');
+  assert.equal(await page.locator('.pairCode').innerText(),'/绑定 DEMO00000000');
+  await guideShot('first-pair',page.locator('.panel').filter({has:page.locator('#pairBox')}));
   await page.evaluate(()=>window.completePairing());
   await activeStep.filter({hasText:'选择会话范围'}).waitFor();
   assert.equal(await page.locator('.pairCode').count(),0);
+  await page.locator('#pairBox').getByText('已绑定主人').waitFor();
   await page.locator('#setupGuide button[data-value="projects"]').click();
+  assert.equal(await page.locator('[data-key=localHistory]').isChecked(),false);
+  assert.equal(await page.locator('#field-sandbox').inputValue(),'read-only');
+  await page.setViewportSize({width:1120,height:965});
+  await action('addProject').click();
+  await action('folder','1').click();
+  await page.waitForFunction(()=>document.querySelector('input[data-project="1"]').value==='练习');
+  await page.locator('#field-historyScope').selectOption('projects');
   await page.locator('[data-key=localHistory]').check();
+  await page.locator('#pageTop h1').click();
+  await guideShot('first-projects',page.locator('#page'));
+  await action('save').click();
+  await page.locator('button[data-action=save]:disabled').waitFor();
+  await nav('codex');
+  assert.equal(await page.locator('[data-key=autoDesktop]').isChecked(),false);
+  await page.locator('[data-key=autoDesktop]').check();
   await action('save').click();
   await page.locator('button[data-action=save]:disabled').waitFor();
   await nav('qq');
   assert.equal(await page.locator('.setupGuide').count(),0);
+  await nav('codex');
+  await page.locator('#desktopPanel').getByText('已连接',{exact:true}).waitFor();
+  await guideShot('first-desktop',page.locator('#desktopPanel .panel'));
+  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['codex','qq']);
+  assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='save' && c.p.draft.historyScope==='projects' &&
+    c.p.draft.localHistory && c.p.draft.sandbox==='read-only' && c.p.draft.projects[1]?.name==='练习').length),2);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='task').length),0);
   assert.deepEqual(errors,[]);
   console.log('工作台离线交互通过 · 7 个页面 · 4 种窗口大小 · 首次配置/预览/收藏/切换/续聊/长结果/权限');

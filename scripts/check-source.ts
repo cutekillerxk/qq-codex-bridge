@@ -10,7 +10,7 @@ const publicPaths = [
   /^(?:package(?:-lock)?|settings\.example|tsconfig)\.json$/,
   /^(?:启动桥接|本机试聊|检查环境|配置机器人)\.cmd$/,
   /^\.github\/(?:ISSUE_TEMPLATE\/[\w-]+|PULL_REQUEST_TEMPLATE)\.md$/,
-  /^docs\/(?:[^/.]+\.md|images\/(?:chats|onboarding)\.png)$/,
+  /^docs\/(?:[^/.]+\.md|images\/(?:chats|onboarding|first-(?:codex|pair|projects|desktop))\.png)$/,
   /^sample-project\/验收\.txt$/,
   /^desktop\/(?:[\w-]+\.cs|app\.manifest)$/,
   /^scripts\/(?:[\w-]+\.(?:ps1|ts)|launch\.cmd)$/,

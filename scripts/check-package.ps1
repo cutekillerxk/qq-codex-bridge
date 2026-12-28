@@ -35,6 +35,7 @@ try {
                          'node_modules/@tencent-connect/qqbot-nodejs/LICENSE','node_modules/ws/LICENSE',
                          'desktop/WebView2-LICENSE.txt','desktop/WebView2-NOTICE.txt','THIRD_PARTY_NOTICES.md',
                          'LICENSE','package.json','package-lock.json','README.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','docs/images/chats.png',
+                         'docs/images/first-codex.png','docs/images/first-pair.png','docs/images/first-projects.png','docs/images/first-desktop.png',
                          'docs/images/onboarding.png','src/bridge.ts','src/qq.ts','src/work.ts','src/store.ts','src/rpc.ts')) {
         if (-not $names.Contains($name)) { throw "Missing portable component: $name" }
     }

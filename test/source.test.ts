@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {privateMarker,sourcePathOK} from '../scripts/check-source.ts';
 
 test('发布清单仅允许源码、文档和指定的示例图，不包含配置和本地会话',()=>{
-  for (const name of ['LICENSE','.gitignore','docs/配置与排错.md','docs/images/chats.png','src/qq.ts','settings.example.json',
+  for (const name of ['LICENSE','.gitignore','docs/配置与排错.md','docs/images/chats.png','docs/images/first-pair.png','src/qq.ts','settings.example.json',
     'package-lock.json','test/fixtures/qq.ts','scripts/check-source.ts']) assert.ok(sourcePathOK(name),name);
   for (const name of ['../src/qq.ts','settings.json','src/../settings.json','src/host.ts','src/games/table.ts',
-    'docs/images/my-qq.png','auth.json','src/demo.local.ts','local/key.pem','state.sqlite','secret.dpapi',
+    'docs/images/my-qq.png','docs/images/first-my-qq.png','auth.json','src/demo.local.ts','local/key.pem','state.sqlite','secret.dpapi',
     'dist/bridge.zip','src\\injected.ts','web/app.js:secret','.git/config']) assert.equal(sourcePathOK(name),false,name);
 });
 
