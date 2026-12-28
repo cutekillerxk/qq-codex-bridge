@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="586" viewBox="0 0 780 586" role="img" aria-labelledby="title desc">
+  <title id="title">QQ 机器人开发设置对照图</title>
+  <desc id="desc">从上到下找到接入凭证、事件接收方式、IP 白名单和开发体验号。管理员本人可以直接测试。找不到私聊可从服务范围打开好友二维码。</desc>
+  <rect width="780" height="586" rx="20" fill="#f2f6ff"/>
+  <g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" fill="#142a52">
+    <text x="32" y="49" font-size="26" font-weight="700">我的机器人 → 开发设置</text>
+    <text x="748" y="47" text-anchor="end" font-size="19" fill="#4c6081">个人私聊设置示意图</text>
+    <g fill="#fff" stroke="#d7e1f6">
+      <rect x="22" y="73" width="736" height="100" rx="12"/>
+      <rect x="22" y="183" width="736" height="100" rx="12"/>
+      <rect x="22" y="293" width="736" height="100" rx="12"/>
+      <rect x="22" y="403" width="736" height="100" rx="12"/>
+    </g>
+    <g fill="#315bd6">
+      <circle cx="62" cy="123" r="21"/>
+      <circle cx="62" cy="233" r="21"/>
+      <circle cx="62" cy="343" r="21"/>
+      <circle cx="62" cy="453" r="21"/>
+    </g>
+    <g text-anchor="middle" fill="white" font-size="22" font-weight="700">
+      <text x="62" y="131">1</text>
+      <text x="62" y="241">2</text>
+      <text x="62" y="351">3</text>
+      <text x="62" y="461">4</text>
+    </g>
+    <g font-size="23" font-weight="700">
+      <text x="102" y="113">AppID 接入凭证</text>
+      <text x="102" y="223">事件订阅与回调地址</text>
+      <text x="102" y="333">服务器 IP 白名单</text>
+      <text x="102" y="443">开发体验号设置</text>
+    </g>
+    <g fill="#435777" font-size="20">
+      <text x="102" y="149">AppID 和 AppSecret 分别填入工作台的同名输入框</text>
+      <text x="102" y="259">电脑主动连接腾讯，无需填写 HTTPS 回调地址</text>
+      <text x="102" y="369">列表为空可继续，已有记录时核对电脑的公网出口</text>
+      <text x="102" y="479">如需换用其他自用 QQ，点「＋ 添加用户」</text>
+    </g>
+    <g text-anchor="end" font-size="20" font-weight="600">
+      <text x="734" y="113" fill="#2350be">仅在电脑填写</text>
+      <rect x="555" y="193" width="183" height="40" rx="20" fill="#dcf7ed"/>
+      <path d="M574 212 l6 6 12 -13" fill="none" stroke="#05654c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="717" y="220" fill="#05654c">WebSocket</text>
+      <text x="734" y="333" fill="#435777">按需核对</text>
+      <text x="734" y="443" fill="#435777">管理员可跳过</text>
+    </g>
+    <text x="36" y="553" fill="#214492" font-size="21" font-weight="600">找不到私聊？　服务范围 → 好友（私聊）→ 二维码</text>
+  </g>
+</svg>

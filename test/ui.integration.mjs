@@ -323,8 +323,7 @@ try {
   const activeStep=page.locator('.setupGuide [aria-current="step"]');
   await activeStep.filter({hasText:'连接机器人'}).waitFor();
   await shot('onboarding');
-  // Exercise the README in its actual order. Screenshots are rendered from
-  // the shipped UI, with only the isolated host above providing fake data.
+  // Screenshots use the shipped UI with only the isolated test host above.
   const guideShot=async (name,locator)=>{
     assert.equal(await page.locator('#field-secret').count() ? await page.locator('#field-secret').inputValue() : '','');
     await locator.screenshot({path:join(output,name+'.png'),animations:'disabled'});
@@ -338,7 +337,12 @@ try {
   await page.getByRole('heading',{name:'检查通过'}).waitFor();
   assert.match(await page.locator('#modal .bodyText').innerText(),/readOnly/);
   await action('okDialog').click();
-  await nav('qq');
+
+  // A first-time QQ user starts on the robot page without visiting Codex.
+  await page.reload();
+  await activeStep.filter({hasText:'连接机器人'}).waitFor();
+  assert.equal(await page.locator('#field-appId').inputValue(),'');
+  assert.equal(await page.locator('#field-secret').getAttribute('type'),'password');
   assert.equal(await page.locator('#field-transport').inputValue(),'websocket');
   assert.equal(await page.locator('[data-key=sandboxQQ]').inputValue(),'false');
   await page.locator('#field-appId').fill('12340000');
@@ -350,6 +354,7 @@ try {
   await action('save').click();
   await activeStep.filter({hasText:'绑定自己的 QQ'}).waitFor();
   assert.equal(await page.locator('#field-secret').inputValue(),'');
+  assert.equal(await page.locator('#field-secret').getAttribute('placeholder'),'已保存，留空不变');
   await page.locator('.pairCode').waitFor();
   await nav('monitor');await nav('qq');
   assert.equal(await page.locator('.pairCode').innerText(),'/绑定 DEMO00000000');
@@ -381,7 +386,7 @@ try {
   await nav('codex');
   await page.locator('#desktopPanel').getByText('已连接',{exact:true}).waitFor();
   await guideShot('first-desktop',page.locator('#desktopPanel .panel'));
-  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['codex','qq']);
+  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['qq']);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='save' && c.p.draft.historyScope==='projects' &&
     c.p.draft.localHistory && c.p.draft.sandbox==='read-only' && c.p.draft.projects[1]?.name==='练习').length),2);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='task').length),0);

@@ -11,6 +11,19 @@ import { Store } from '../src/store.ts';
 const guide = readFileSync(join(appDir, 'README.md'), 'utf8').replaceAll('\r\n', '\n');
 const messages = [...guide.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m => m[1]);
 
+test('从注册到绑定的目录与排错文档指向有效的 README 小节', () => {
+  // The guide uses plain-text headings. Compare the links with their GitHub fragments.
+  const sections = new Set([...guide.matchAll(/^#{1,6} +(.+)$/gm)].map(m =>
+    m[1].trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').replaceAll(' ', '-')));
+  for (const name of ['README.md', 'docs/配置与排错.md', 'docs/开发与验收.md']) {
+    const doc = readFileSync(join(appDir, name), 'utf8');
+    const refs = [...doc.matchAll(/\]\((\.\.\/README\.md)?#([^)]+)\)/g)]
+      .filter(m => name === 'README.md' || m[1]);
+    assert.ok(refs.length, name);
+    for (const [, , id] of refs) assert.ok(sections.has(decodeURIComponent(id)), name + ' → #' + id);
+  }
+});
+
 test('首页直达同版本便携包，日常用语表中的例句都能在本机识别', () => {
   const base = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v' + VERSION + '/';
   for (const name of ['QQ-Codex-Bridge-' + VERSION + '.zip', 'SHA256SUMS.txt']) {

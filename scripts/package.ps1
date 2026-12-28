@@ -44,7 +44,7 @@ $files = @(
     'desktop/WebView2-LICENSE.txt', 'desktop/WebView2-NOTICE.txt', 'runtime/node.exe', 'runtime/LICENSE.txt',
     'web/app.css', 'web/app.js', 'web/index.html', 'web/icons.js', 'web/settings.js', 'web/sessions.js',
     'LICENSE', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md',
-    'docs/images/first-codex.png', 'docs/images/first-pair.png', 'docs/images/first-projects.png', 'docs/images/first-desktop.png',
+    'docs/images/qq-settings.svg', 'docs/images/first-pair.png', 'docs/images/first-projects.png', 'docs/images/first-desktop.png',
     'docs/images/chats.png', 'docs/images/onboarding.png', 'docs/配置与排错.md', 'docs/开发与验收.md', 'docs/架构复盘.md', 'package.json', 'package-lock.json', 'sample-project/验收.txt',
     'src/desktop.ts', 'src/desktop-config.ts', 'src/desktop-link.ts', 'src/history.ts', 'src/sessions.ts', 'src/private-language.ts',
     'src/bridge.ts', 'src/codex.ts', 'src/config.ts', 'src/core.ts',
