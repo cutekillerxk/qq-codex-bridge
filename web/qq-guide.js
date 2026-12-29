@@ -9,85 +9,111 @@ const qqTutorial = (() => {
   };
   const steps = [
     {
-      name:'注册平台', where:'电脑 + 手机 QQ', title:'用自己的 QQ 登录开放平台',
+      name:'登录平台', where:'电脑浏览器和手机 QQ', title:'用自己的 QQ 登录开放平台',
       instructions:[
-        '点右上方 <b>QQ 开放平台</b>，确认网址是 <b>q.qq.com</b>。在首页找 <b>QQ 登录</b>，跳过横幅上的「立即使用」。',
-        '手机 QQ 点 <b>＋ → 扫一扫</b>，扫电脑登录码并确认。已有 QQ 号就用原号，首次登录按提示注册开发者。',
-        '点 <b>去创建或管理我的 QQ 机器人</b>，找不到先点左侧「机器人」。留意新开的标签页，看到「我的机器人」就点下一步。',
+        '点右上方的 <b>QQ 开放平台</b>。在电脑网页上选 <b>QQ 登录</b>，等二维码出现。用平时的 QQ 号就行。',
+        '手机 QQ 点右上角 <b>＋ → 扫一扫</b>，扫电脑上的登录码。确认是 QQ 开放平台，再同意登录。',
+        '在网页上点 <b>去创建或管理我的 QQ 机器人</b>。找不到就先点左侧的「机器人」。新标签页里看到「我的机器人」，就可以点下一步了。',
       ],
-      question:'点「机器人管理」也回到首页，或网页要求认证？',
-      answer:'未登录时两个入口都可能先到首页。用管理员 QQ 登录后再进「机器人」。若要求验证邮箱、绑定管理员或认证主体，请在腾讯官网完成。工作台不需要 QQ 密码、验证码或证件。',
+      question:'又回到了首页，或者网页让我注册，怎么办？',
+      answer:'第一次登录可能要登记开发者信息。按网页提示绑定自己的 QQ、验证邮箱。只在腾讯官网填写，工作台用不到 QQ 密码和验证码。登录后回到首页，再点「机器人」。',
     },
     {
-      name:'创建机器人', where:'电脑浏览器', title:'给自己建一个私聊机器人',
+      name:'创建机器人', where:'电脑浏览器', title:'给机器人起个在 QQ 里好认的名字',
       instructions:[
-        '在「我的机器人」等列表加载完成，再点 <b>创建机器人</b>。已有机器人就点它的卡片，直接看第 3 步。',
-        '填<b>机器人昵称</b>，它会在 QQ 展示。头像可用默认值，简介可留空。添加官方机器人小助手是可选项。核对后点 <b>创建机器人</b>。',
-        '出现 <b>设置 AI 服务</b> 就先保留网页。无需安装推荐的服务。看到「离线（未连接）」也可继续，按第 3 步获取凭据。',
+        '在「我的机器人」里点 <b>创建机器人</b>。已经有机器人可以直接看第 3 步。',
+        '填昵称，比如「晴窗读书助手」。头像可以用默认的，简介可以留空。添加官方机器人小助手是可选的，它只负责发平台通知。',
+        '点表单底部的 <b>创建机器人</b>。看到 <b>设置 AI 服务</b> 就留在这页，先别关。跳过推荐的安装教程，显示「离线」也可以继续。',
       ],
-      question:'创建按钮是灰色，或提示「机器人资料不符合平台规范」？',
-      answer:'先等列表加载完成。创建表单里必须填昵称，简介可留空。提示资料不合规时，检查头像、昵称和简介，可保留默认头像，换个描述用途的昵称，如「晴窗读书助手」。已看到 AppID 就继续下一步。',
+      question:'按钮点不了，或者提示「机器人资料不符合平台规范」？',
+      answer:'先等列表加载完。进了表单要填昵称，按钮才会亮。如果提交时被退回，检查头像、昵称和简介。可以保留默认头像，换个普通昵称再试。有了 AppID 就不用再建一次。',
     },
     {
-      name:'获取凭据', where:'浏览器 → 工作台', title:'把两项凭据填到下方同名输入框',
+      name:'填编号和密钥', where:'浏览器和工作台', title:'AppID 和 AppSecret 在哪里？选一种找法就行',
       instructions:[
-        '在「设置 AI 服务」页滚到推荐教程底部，点右下角 <b>查看手动连接参数</b>。出现「收起」后再向下滚。先别点「稍后连接」。',
-        '已离开创建页？点下方 <b>机器人管理</b>，选中机器人，打开 <b>开发设置 → AppID 接入凭证</b>。',
-        '<b>AppID</b> 填机器人的数字编号，别填 QQ 号或首页的开发者 ID。<b>AppSecret</b> 填同一机器人的密钥，旧版 Token 不能代替它。',
-        '<b>不要把 AppSecret 发到 QQ 或截图分享。</b> 填好后点「下一步」。若看不到教程，先点顶部「返回第 3 步」。保持窗口打开，到第 5 步再保存。',
+        '<b>刚创建</b>　在「设置 AI 服务」页滚到底，点右下角的 <b>查看手动连接参数</b>。看到「收起」就再向下滚，两个复制按钮在下面。',
+        '<b>以前建过，或已经关了网页</b>　点下方的 <b>机器人管理</b>，选自己的机器人，打开 <b>开发设置 → AppID 接入凭证</b>。',
+        '找到这两项就点 <b>去填写</b>。AppID 是机器人的编号，AppSecret 是它的密钥。分别复制到同名输入框。<b>不要把 AppSecret 发到 QQ。</b>',
+        '填好后点上方的「返回第 3 步」，再点「下一步」。第 5 步才保存，先别关工作台。',
       ],
-      question:'密钥显示为星号怎么办？',
-      answer:'按腾讯提示验证管理员身份并查看。工作台显示「已保存，留空不变」时，同一 AppID 可留空。重置密钥会让依赖旧密钥的服务失效。',
-      jump:['field-appId','去填凭据'],
+      question:'只看到星号，或者工作台写着「已保存，留空不变」？',
+      answer:'网页上的星号会遮住密钥，按腾讯提示验证身份后查看。工作台显示「已保存，留空不变」时，继续用原来的机器人就留空。重置会让旧密钥失效。',
+      jump:['field-appId','去填写'],
     },
     {
-      name:'设置私聊', where:'手机或电脑 QQ', title:'接收私聊，找到聊天窗口',
+      name:'打开私聊', where:'手机或电脑 QQ', title:'在 QQ 里找到刚才的机器人',
       instructions:[
-        '打开创建机器人时用的 QQ。浏览器换了账号，手机或电脑 QQ 可能仍是旧号，先核对头像和账号。',
-        '在消息列表找 <b>机器人已成功创建</b>。打开这条私聊，核对昵称，留在聊天窗口。不用点消息里的「去机器人管理页」。',
-        '新建机器人可先用默认设置试连。已有机器人在 <b>开发设置 → 事件订阅与回调地址</b> 核对 WebSocket。切换前先确认没有其他服务在用。',
+        '先点 QQ 头像，确认登录的是创建机器人的账号。浏览器里换了号，手机或电脑 QQ 可能还在用旧号。',
+        '在消息列表找 <b>机器人已成功创建</b>。点开通知，看看聊天窗口顶部是不是刚才起的昵称。',
+        '就在这里聊。不用点消息里的「去机器人管理页」。先别发消息，回工作台点 <b>下一步</b>。',
       ],
-      question:'没有创建通知，或消息发出后没有回复？',
-      answer:'找不到对话，去网页「服务范围 → 好友（私聊）」扫机器人名片码。提示不在体验范围先核对管理员 QQ。收不到消息时，若有事件列表，检查「单聊事件」下的 C2C 消息事件。IP 白名单已有限制时，核对电脑公网出口 IPv4。',
+      question:'找不到通知，或者提示不在体验范围？',
+      answer:'先搜机器人的昵称。还找不到，点下方「机器人管理」，选机器人，在「服务范围 → 好友（私聊）」用手机 QQ 扫名片码。先用创建机器人的 QQ 试。已经能打开私聊却收不到回复，再按图文教程检查「开发设置 → 事件订阅与回调地址」。',
     },
     {
-      name:'连接工作台', where:'QQ Codex', title:'先测试，再保存并连接',
+      name:'连接工作台', where:'电脑工作台', title:'先测试，再保存并连接',
       instructions:[
-        '核对下方 AppID 和 AppSecret。接收方式选 <b>WebSocket 长连接</b>，接入环境保持 <b>常规入口</b>。',
-        '点 <b>测试 QQ 凭据</b>，看到「检查通过」后点「知道了」，再点 <b>保存更改</b>。检查本身不保存，也不会发消息。',
-        '等工作台显示 <b>QQ 已连接</b>。仍显示「未连接」时，点卡片下方的「连接 QQ」。',
+        '新机器人保持默认的 <b>WebSocket 长连接</b> 和 <b>常规入口</b> 就行，不用填服务器地址。',
+        '点 <b>测试 QQ 凭据</b>，看看 AppID 和 AppSecret 能不能用。看到「检查通过」后点「知道了」。手机这时还不会收到消息。',
+        '再点 <b>保存更改</b>。等工作台显示「QQ 已连接」，再去绑定自己的 QQ。',
       ],
-      question:'检查失败或一直连不上？',
-      answer:'确认凭据来自同一个机器人，粘贴时没带引号或空格。回第 4 步检查接入方式和 IP 白名单。再看左侧「运行记录」中的连接提示。',
-      jump:['field-transport','检查连接设置'],
+      question:'检查没通过，先看哪里？',
+      answer:'回第 3 步，确认两项都来自同一个机器人。AppID 不能填自己的 QQ 号或网页上的开发者 ID。AppSecret 要复制完整，不能用旧版 Token 代替。如果之前能用，换网络后才失败，再看图文教程里的 IP 白名单。',
+      jump:['field-transport','查看连接设置'],
     },
     {
-      name:'绑定验证', where:'手机或电脑 QQ', title:'只在自己机器人的私聊里绑定',
+      name:'绑定账号', where:'手机或电脑 QQ', title:'绑定自己的 QQ，之后只有它能给 Codex 发任务',
       instructions:[
-        '电脑向下找到 <b>私聊绑定</b>。没有指令就先连接，再点「生成配对码」。已显示「已绑定主人」可直接试发消息。',
-        '在刚才的 QQ 私聊手输 <b>/绑定</b>，加一个空格和 12 位配对码，整行一次发出。10 分钟内有效，刷新后只用最新一行。别转发配对码或粘贴密钥。',
-        'QQ 收到「<b>绑定成功</b>」后，切回工作台稍等，看到「已绑定主人」就不用再绑定。发「<b>怎么用</b>」核对中文帮助。',
+        '点 <b>查看私聊绑定</b>，找到以 <b>/绑定</b> 开头的那一行。没看到就点「生成配对码」。',
+        '只在自己机器人的私聊里手动输入 <b>/绑定</b>、一个空格和 <b>12 位配对码</b>，一次发出。别直接粘贴，剪贴板里可能还是密钥。',
+        '收到「<b>绑定成功</b>」后，发「<b>怎么用</b>」。能看到用法说明，就配好了。',
       ],
-      question:'发了消息没有回复，先查哪一步？',
-      answer:'看「任务与状态 → 收到事件」。再发一次「怎么用」，数字不变就回第 4 步检查账号、接收方式和单聊事件。数字增加但未绑定，有旧码点「刷新配对码」，没有码点「生成配对码」，手输新指令。帮助正常但试聊失败，去「任务与状态」看任务结果。',
+      question:'配对码不见了，或者发完没反应？',
+      answer:'配对码 10 分钟内有效。「已绑定主人」表示已经成功。还没绑定就点「生成配对码」或「刷新配对码」，只发最新的一行。若仍没回复，去「任务与状态」看「收到事件」有没有增加。',
       jump:['pairBox','查看私聊绑定'],
     },
   ];
+  const passed = {
+    title:'检查通过，再点一下「保存更改」',
+    instructions:[
+      '现在点右下角的 <b>保存更改</b>。工作台会记住编号和密钥，下次不用再填。',
+      '看到 <b>QQ 已连接</b>，就去第 6 步绑定自己的 QQ。只有「检查通过」时，手机还收不到消息。',
+    ],
+    question:'保存后怎么知道连上了？',
+    answer:'看工作台左下角，或「QQ 连接」卡片底部。如果仍显示「未连接」，点「连接 QQ」。密钥框显示「已保存，留空不变」就不用重填。',
+  };
   const connected = {
     title:'工作台已经连上 QQ',
     instructions:[
-      '请在 QQ 里确认你打开的是同一个机器人的私聊窗口。显示「在线」或「QQ 已连接」时，还要核对主人绑定。',
-      '使用原来的机器人时，<b>AppSecret 留空</b>就能保留已保存的密钥。无需重新填表或断开连接。',
-      '点<b>下一步</b>，查看当前绑定状态并用 QQ 验证。',
+      '继续用这台电脑上原来的机器人，<b>AppSecret 留空</b>就行。',
+      '点 <b>下一步</b> 看绑定状态。已经绑过的账号，可以直接在原来的机器人私聊里发「怎么用」。',
     ],
+  };
+  const saved = {
+    title:'编号和密钥已经保存，点「连接 QQ」就行',
+    instructions:['等左下角显示「QQ 已连接」，再点「下一步」。以前绑过的 QQ 不用重新绑定。'],
+  };
+  const waiting = {
+    title:'等工作台连上 QQ',
+    instructions:['等几秒，先别改编号和密钥。一直连不上，可以看左侧「运行记录」里的提示。'],
+  };
+  const reconnect = {
+    title:'先回第 5 步连接 QQ',
+    instructions:['之前的设置还在。点「上一步」，再点「连接 QQ」。连上后可以在这里查看绑定状态。'],
+  };
+  const beforePair = {
+    title:'先连上 QQ，才会有配对码',
+    instructions:['还没填 AppID 和 AppSecret 就点第 3 步。已经填好了，回第 5 步测试并保存。'],
   };
   const verify = {
     title:'已绑定主人，试发「怎么用」',
     instructions:[
-      '在机器人私聊发「<b>怎么用</b>」。收到帮助就说明 QQ 能收发，这句不调用 Codex。',
-      '想接着原会话聊，先在 <b>项目与权限</b> 开启历史并保存。再到 <b>Codex</b> 开启自动连接并保存。',
-      'QQ 发「查看历史会话」，切换后直接提问。打开「QQ 私聊推送」并保存后，发「推送状态」。',
+      '在刚才的机器人私聊里发「<b>怎么用</b>」。收到用法说明就可以聊天了。这句话由工作台直接回复，不消耗 Codex 额度。',
+      '想继续电脑上聊过的话题？先在 <b>项目与权限</b> 打开「允许查看历史会话」并保存，再到 <b>Codex</b> 打开自动连接并保存。',
+      '在 QQ 里发「查看历史会话」，选好对话就能接着问。想自动收到电脑上的新回复，看「使用指南」里的推送设置。',
     ],
+    question:'收到用法说明了，为什么提问后还没看到答案？',
+    answer:'看到「正在执行」时，先等同一编号的「完成」。如果只收到进度，在同一条对话里发「查看结果」，或去工作台的「任务与状态」看结果。不用再绑定。',
   };
   const practice = [
     '请只读当前项目的验收.txt，只回复电台呼号。不要修改文件。',
@@ -100,10 +126,10 @@ const qqTutorial = (() => {
   }
   function practiceCard() {
     return `<div class="guidePractice">
-      <b>可选 · 用只读示例试聊两轮</b>
-      <p>在同一私聊逐条发。「正在执行」是进度，「完成」后再发第二条。两次都用 Codex 额度。</p>
+      <b>想试试 Codex 能不能接着聊？</b>
+      <p>在同一私聊里分两次发。看到「正在执行」就等一等，收到「完成」后再发第二条。两条都会用到 Codex 额度。</p>
       ${practice.map(line=>`<code tabindex="0">${esc(line)}</code>`).join('')}
-      <p>两次「完成」下方都应有 <b>Q7-LANTERN</b>。第一条验证读文件，第二条验证能接着聊。</p>
+      <p>第一次让 Codex 读示例文件，第二次看它记不记得。两次都应该收到 <b>Q7-LANTERN</b>。</p>
     </div>`;
   }
   let expanded = false, current = 0;
@@ -118,7 +144,7 @@ const qqTutorial = (() => {
       if (await rpc('openGuideLink',{target}) === true) return;
     } catch { /* Older hosts may not support the browser handoff. */ }
     const [label,url] = links[target];
-    const closed = modal('请在浏览器中打开'+label,'未能启动默认浏览器。请按 Ctrl+C 复制下方网址，粘贴到浏览器地址栏。','知道了','',false,
+    const closed = modal('请在浏览器中打开'+label,'浏览器没有打开。按 Ctrl+C 复制下方网址，粘贴到浏览器地址栏，再按回车。','知道了','',false,
       `<input aria-label="${label}网址" class="guideURL" readonly value="${esc(url)}">`);
     $('modalBody').querySelector('.guideURL').select();
     await closed;
@@ -130,12 +156,24 @@ const qqTutorial = (() => {
     return icon('book',16)+(expanded?'收起教程':'配置教程')+icon(expanded?'up':'down',13);
   }
   function guidance() {
-    const step = steps[current], progress = qqProgress();
-    const copy = current===5 && progress.stage==='bound' ? verify :
-      current===4 && ['pair','bound'].includes(progress.stage) ? connected : step;
+    const step = steps[current], {stage, tip} = qqProgress();
+    let copy = step;
+    if (current===4) {
+      if (stage==='draft' && qqCheck==='passed') copy=passed;
+      if (stage==='pair' || stage==='bound') copy=connected;
+      if (stage==='offline') copy=saved;
+      if (stage==='waiting') copy=waiting;
+    }
+    if (current===5) {
+      if (stage==='bound') copy=verify;
+      else if (stage==='waiting') copy=waiting;
+      else if (stage==='offline') copy=reconnect;
+      else if (stage!=='pair') copy=beforePair;
+    }
+    const faq=copy.question ? copy : steps[4];
     return {title:copy.title, list:copy.instructions.map(s=>`<li>${s}</li>`).join(''),
-      practice:copy===verify && canPractice(),
-      status:current===4 || (current===5 && copy!==verify) ? progress.tip : ''};
+      question:faq.question, answer:faq.answer, practice:copy===verify && canPractice(),
+      status:current>=4 && copy!==verify && copy!==passed ? tip : ''};
   }
   function nextAction() {
     if (current===5) return ['toggleQQGuide','收起教程','',qqProgress().stage==='bound'?'primary':''];
@@ -156,7 +194,7 @@ const qqTutorial = (() => {
     const next=$('qqGuideNext');
     if (!expanded || !next || current<4) return;
     const def=nextAction(), old=next.firstElementChild;
-    if (current===5) $('qqGuide').querySelector('[data-action="qqGuideJump"]').hidden=qqProgress().stage==='bound';
+    if (current===5) $('qqGuide').querySelector('[data-action="qqGuideJump"]').hidden=qqProgress().stage!=='pair';
     if (old.dataset.action===def[0] && old.textContent===def[1] && old.className===def[3]) return;
     const focused=next.contains(document.activeElement);
     next.innerHTML=button(...def);
@@ -164,11 +202,13 @@ const qqTutorial = (() => {
   }
   function refresh() {
     if (!expanded || !$('qqGuideTitle')) return;
-    const {title,list,status,practice} = guidance();
+    const {title,list,status,practice,question,answer} = guidance();
     // Do not replace the form, an expanded FAQ or a focused control on a status update.
     if ($('qqGuideTitle').textContent!==title) {
       $('qqGuideTitle').textContent=title;
       $('qqGuideInstructions').innerHTML=list;
+      $('qqGuide').querySelector('details summary').textContent=question;
+      $('qqGuide').querySelector('details p').textContent=answer;
     }
     if ($('qqGuideStatus').textContent!==status) $('qqGuideStatus').textContent=status;
     const example=$('qqGuidePractice');
@@ -176,7 +216,7 @@ const qqTutorial = (() => {
     refreshNext();
   }
   function content() {
-    const step = steps[current], {title,list,status,practice}=guidance();
+    const step = steps[current], {title,list,status,practice,question,answer}=guidance();
     return `<div class="guideMenu"><ol aria-label="QQ 机器人配置步骤">${steps.map((s,i)=>
       `<li><button data-action="qqGuideStep" data-value="${i}" ${i===current?'aria-current="step"':''}><span>${i+1}</span>${s.name}</button></li>`).join('')}</ol>
       ${link('guide','link')}</div>
@@ -185,10 +225,10 @@ const qqTutorial = (() => {
         <div id="qqGuideStatus" role="status">${esc(status)}</div>
         <ol id="qqGuideInstructions">${list}</ol>
         ${current===5?`<div id="qqGuidePractice">${practice?practiceCard():''}</div>`:''}
-        <details><summary>${step.question}</summary><p>${step.answer}</p></details>
+        <details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>
         <div class="row guideActions">
-          ${step.jump ? `<button data-action="qqGuideJump" class="${current===5?'primary':''}" ${current===5 && qqProgress().stage==='bound'?'hidden':''}>${icon('down',16)}${step.jump[1]}</button>` :
-            current===0 ? button('qqGuideStep','已有机器人，去找凭据','','link','2') : link('bots')}
+          ${step.jump ? `<button data-action="qqGuideJump" class="${current===5?'primary':''}" ${current===5 && qqProgress().stage!=='pair'?'hidden':''}>${icon('down',16)}${step.jump[1]}</button>` :
+            current===0 ? button('qqGuideStep','已有机器人，从第 3 步开始','','link','2') : link('bots')}
           ${current===2?link('bots','link'):''}
           <div class="flex"></div>
           ${current ? button('qqGuideStep','上一步','','',String(current-1)) : ''}
@@ -257,7 +297,7 @@ const qqTutorial = (() => {
   });
   function help() {
     return panel('QQ 机器人配置教程','book',
-      `<p class="help">第一次用 QQ 开放平台？按六步完成注册、创建、连接和私聊绑定。教程可以离线阅读，点带箭头的链接才会打开浏览器。</p>
+      `<p class="help">第一次用？打开教程，跟着提示建一个自己的 QQ 机器人。已经建过就从第 3 步开始。点带箭头的按钮会打开浏览器。</p>
        <div class="row">${button('startQQGuide','打开配置教程','book','primary')}${link('platform')}${link('guide','link')}</div>`);
   }
   return {controls, body, help, refresh, refreshNext, afterSave, scrollToQQField, actions:{

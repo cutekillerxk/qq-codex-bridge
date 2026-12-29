@@ -2,11 +2,11 @@
 const settingPages = ['qq','projects','codex' ];
 const descriptions = {
   monitor:'查看当前工作和最近任务，修改执行中的要求。',
-  qq:'管理连接、私聊绑定和桌面运行方式。',
-  projects:'选择可以操作文件的目录，控制 QQ 能看到哪些会话。',
-  codex:'使用本机已登录的 Codex，测试连接不会产生模型回复。',
+  qq:'把自己的 QQ 机器人连到这台电脑，再用 QQ 给 Codex 发消息。',
+  projects:'在这里选哪些文件夹可以用，哪些对话可以从 QQ 里看到。',
+  codex:'沿用电脑上的 Codex 设置。想继续桌面上的对话，或用 QQ 收回复，可以在这里打开。',
   logs:'只记录本次启动后的连接和收发状态，不记录对话正文。',
-  help:'直接在已绑定的机器人私聊里说中文。普通消息会交给当前的 Codex 会话。',
+  help:'打开自己机器人的私聊，直接说你想做什么。下面这些话可以照着发。',
 };
 function panel(title,shape,body,extra='') {
   return `<section class="panel"><div class="sectionTitle">${icon(shape,19)}<h2>${esc(title)}</h2><div class="flex"></div>${extra}</div>${body}</section>`;
@@ -38,10 +38,10 @@ function canReuseSecret() {
 function secretHint() {
   if (canReuseSecret()) return '已保存，留空不变';
   if (draft.removeSecret) return '保存后清除';
-  return config.hasSecret && draft.appId.trim()!==config.appId?'新 AppID 需重新填写密钥':'请输入密钥';
+  return config.hasSecret && draft.appId.trim()!==config.appId?'换了新 AppID，请填对应的密钥':'粘贴机器人的 AppSecret';
 }
 function secretHelp() {
-  return canReuseSecret()?'更换密钥时再填写，原值不会回显。':'只填在这里，别发到 QQ。仅保存在当前 Windows 用户下。';
+  return canReuseSecret()?'这里不会显示原来的密钥。没换密钥就留空。':'只填在这里，别发到 QQ。工作台会用当前 Windows 账号加密保存。';
 }
 function secretField(key,title) {
   const has=config.hasSecret;
@@ -61,28 +61,28 @@ function pendingQQ() {
     (draft.transport==='webhook' && draft.webhookPort!==config.webhookPort);
 }
 function qqProgress() {
-  if (pendingQQ()) return {stage:'draft',tip:qqCheck==='passed'?'凭据检查通过。点「保存更改」后，新设置才会生效。':
-    qqCheck==='checking'?'正在检查凭据和网关，不会发消息。':qqCheck==='failed'?testNote():
-    draft.appId.trim() && (draft.secret?.trim() || canReuseSecret())?'已填写连接设置。请先点「测试 QQ 凭据」，通过后再保存。':
-    '连接设置尚未保存。填好第 3 步的两项凭据，按第 5 步测试并保存。'};
-  if (!config.appId || !config.hasSecret || state.invalid) return {stage:'empty',tip:'先在「QQ 连接」填写 AppID 和 AppSecret，测试通过后点「保存更改」。'};
+  if (pendingQQ()) return {stage:'draft',tip:qqCheck==='passed'?'检查通过，还没保存。点「保存更改」后，工作台才会用这两项信息连接 QQ。':
+    qqCheck==='checking'?'正在核对机器人的编号和密钥，不会发消息。':qqCheck==='failed'?testNote():
+    draft.appId.trim() && (draft.secret?.trim() || canReuseSecret())?'填好了。点「测试 QQ 凭据」，看看编号和密钥能不能用。':
+    '还没填完。回第 3 步，把同一个机器人的 AppID 和 AppSecret 分别填好。'};
+  if (!config.appId || !config.hasSecret || state.invalid) return {stage:'empty',tip:'还没填机器人的编号和密钥。第 3 步会告诉你去哪里找。'};
   if (state.connected && ['connecting','reconnecting'].includes(state.status))
-    return {stage:'waiting',tip:'正在连接 QQ。等连接成功后再查看绑定信息，无需重新填写密钥。'};
+    return {stage:'waiting',tip:'正在连接 QQ。连上后会自动更新，不用再填密钥。'};
   if (!state.connected || state.status!=='online')
-    return {stage:'offline',tip:'凭据已保存。请在「QQ 连接」点「连接 QQ」，等待连接成功。'};
+    return {stage:'offline',tip:'设置已经保存。点「连接 QQ」，等左下角显示「QQ 已连接」。'};
   if (state.bound) return {stage:'bound',tip:'QQ 已连接，已绑定主人。'};
-  return {stage:'pair',tip:state.pair?'QQ 已连接。请在「私聊绑定」查看一次性指令，只发到自己机器人的私聊里。':
-    'QQ 已连接。请在「私聊绑定」点「生成配对码」，再把整行指令发到自己机器人的私聊里。'};
+  return {stage:'pair',tip:state.pair?'QQ 已连接。只在自己机器人的私聊里发「/绑定」开头的整行指令。':
+    'QQ 已连接。到「私聊绑定」点「生成配对码」，再把整行指令发给自己的机器人。'};
 }
 function makePairBox() {
   const {stage,tip}=qqProgress();
   if (stage==='draft' && (!config.appId || !config.hasSecret))
-    return note(qqCheck==='passed'?'凭据检查通过。请点右上角「保存更改」，连接成功后就能绑定。':'请先测试 QQ 凭据并保存。连接成功后，这里会显示一次性配对指令。');
-  if (stage==='draft') return note('连接设置尚未保存，已隐藏原机器人的绑定信息。保存更改或撤销修改后再查看。');
-  if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">仅此 QQ 私聊可以查看会话和控制工作。${stage==='bound'?'在机器人私聊发「怎么用」检查收发。':''}</div>
+    return note(qqCheck==='passed'?'凭据检查通过。再点「保存更改」，等连上 QQ，这里就会出现配对码。':'先点「测试 QQ 凭据」，通过后点「保存更改」。连上 QQ 后，这里会显示一次性配对指令。');
+  if (stage==='draft') return note('你改了连接设置，工作台已隐藏原机器人的绑定信息。保存或撤销修改后就能看到。');
+  if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">只有绑定的 QQ 号能让这台电脑上的 Codex 做事。${stage==='bound'?'在私聊里发「怎么用」试试。':''}</div>
     ${stage==='bound'?button('qqGuideStep','查看试聊方法','chat','link','5')+button('nav','双向同步与自动推送','swap','link','help'):''}</div>${button('unbind','解除绑定','','danger')}</div>`;
   if (stage!=='pair' || !state.pair) return `<div class="entry"><div><b>尚未绑定</b><div class="fine">${esc(tip)}</div></div>${button('pair','生成配对码','refresh','', '',stage!=='pair')}</div>`;
-  return `<p>在自己机器人的私聊中手输下面一整行，保留中间的空格。10 分钟内有效，别转发，也别粘贴密钥。</p>
+  return `<p>只在自己机器人的私聊里手动输入下面一整行，中间留一个空格。10 分钟内有效，别粘贴密钥。</p>
     <div class="row"><span class="pairCode">/绑定 ${esc(state.pair.value)}</span>${button('pair','刷新配对码','refresh','ghost')}</div>`;
 }
 function setupGuide() {
@@ -90,8 +90,8 @@ function setupGuide() {
   if (progress.stage==='bound' && config.workEnabled && config.localHistory) return '';
   const step=progress.stage==='bound'?2:progress.stage==='pair'?1:0;
   const steps=['连接机器人','绑定自己的 QQ','试发消息'];
-  const tip=progress.stage==='empty'?'用手机 QQ 扫码，在电脑上配置。第一次用点「从零开始」，已有凭据可直接在下方填写。'
-    :step===2?'先在私聊发「怎么用」。想接着电脑上的对话聊，再去「项目与权限」开启历史。':progress.tip;
+  const tip=progress.stage==='empty'?'还没有 QQ 机器人？点「从零开始」，跟着提示创建一个。已经有了就点「配置教程」，从第 3 步开始。'
+    :step===2?'在机器人私聊里发「怎么用」试试。想找电脑上聊过的内容，再去「项目与权限」打开历史会话。':progress.tip;
   const jump=step===2?button('qqGuideStep','试聊示例','chat','primary','5')+button('nav','项目与权限','folder','link','projects'):
     step===1?button('qqGuideStep','去绑定','lock','primary','5'):
     progress.stage==='empty'?button('startQQGuide','从零开始','book','primary'):'';
@@ -100,9 +100,9 @@ function setupGuide() {
     <div class="row"><span class="flex">${tip}</span>${jump}</div></div>`;
 }
 function testNote() {
-  if (qqCheck==='failed') return '检查未通过。请核对第 3 步的凭据、第 4 步的接入方式和 IP 白名单，再重试。';
-  if (qqCheck!=='passed') return '只验证凭据，不发消息。';
-  return pendingQQ()?'检查通过。还未保存，请点右上角「保存更改」。':'凭据检查通过，未发送消息。';
+  if (qqCheck==='failed') return '检查未通过。先确认 AppID 和 AppSecret 来自同一个机器人，再看「运行记录」里的提示。';
+  if (qqCheck!=='passed') return '只检查编号和密钥，不会给 QQ 发消息。';
+  return pendingQQ()?'检查通过。还未保存，请点右上角「保存更改」。':'编号和密钥可用。没有发消息。';
 }
 function refreshQQ() {
   if (page!=='qq') return;
@@ -123,12 +123,12 @@ function validateQQ(testing) {
   const appId=draft.appId.trim(), secret=draft.secret?.trim();
   clearQQError();
   let error='', key='appId';
-  if (!appId && (testing || secret)) error='请先填写机器人的 AppID。';
-  else if (appId && (draft.appId.length>24 || !/^\d{4,24}$/.test(appId))) error='AppID 应为 4 到 24 位数字，请复制机器人的 AppID。';
+  if (!appId && (testing || secret)) error='还没填机器人的 AppID。找不到编号可以看第 3 步。';
+  else if (appId && (draft.appId.length>24 || !/^\d{4,24}$/.test(appId))) error='AppID 是 4 到 24 位数字。请复制机器人的编号，别填自己的 QQ 号。';
   else {
     key='secret';
     if (!secret && !canReuseSecret() && (testing || (appId && draft.autoConnect && !draft.removeSecret)))
-      error='请填写同一个机器人的 AppSecret，不能用 Token 代替。';
+      error='还差 AppSecret。请从同一个机器人的页面复制密钥，别填 Token 或配对码。';
     else if (secret && (secret.length<8 || draft.secret.length>2048 || /\s/.test(secret)))
       error='请重新复制完整的 AppSecret，中间不能有空格。';
   }
@@ -155,10 +155,10 @@ function connectionLabel() {
 function qqSettings() {
   const web = draft.transport==='webhook';
   return '<div id="setupGuide" aria-live="polite">'+setupGuide()+'</div>'+panel('QQ 连接','robot',`${qqTutorial.body()}<div class="formGrid">
-    ${inputField('appId','AppID',{hint:'机器人数字 ID',help:'创建页底部点「查看手动连接参数」，或打开「开发设置」。'})}
+    ${inputField('appId','AppID',{hint:'粘贴机器人的数字编号',help:'填机器人的编号，别填自己的 QQ 号或开发者 ID。'})}
     ${secretField('secret','AppSecret')}
-    ${selectField('transport','接收方式',{websocket:'WebSocket 长连接',webhook:'Webhook 回调'})}
-    ${web?numberField('webhookPort','本地端口',1,65535):'<div class="field"><span class="caption">接入环境</span><select aria-label="接入环境" data-key="sandboxQQ" data-boolean="true"><option value="false">常规入口</option><option value="true" '+(draft.sandboxQQ?'selected':'')+'>旧版沙箱</option></select></div>'}
+    ${selectField('transport','接收方式',{websocket:'WebSocket 长连接',webhook:'Webhook 回调'},web?'需要自己准备公网 HTTPS 地址。':'新机器人用默认选项就行，电脑会主动连接 QQ。')}
+    ${web?numberField('webhookPort','本地端口',1,65535):'<div class="field"><span class="caption">接入环境</span><select aria-label="接入环境" data-key="sandboxQQ" data-boolean="true"><option value="false">常规入口</option><option value="true" '+(draft.sandboxQQ?'selected':'')+'>旧版沙箱</option></select><small>第一次用选「常规入口」。只在旧机器人明确要求时才改。</small></div>'}
     ${web?toggleField('sandboxQQ','使用旧版沙箱','仅供仍有旧版沙箱的机器人。'):''}
     </div>${web?note('请将公网 HTTPS 回调转发至 http://127.0.0.1:'+draft.webhookPort+info.webhookPath):''}
     <div class="row">${button('test','测试 QQ 凭据','shield','','qq')}<span id="qqTestNote" class="fine" role="status">${testNote()}</span></div>
@@ -175,31 +175,31 @@ function projectSettings() {
       <input data-project="${i}" data-attr="path" aria-label="目录 ${i+1}" value="${esc(p.path)}" placeholder="选择或粘贴目录" title="${esc(p.path)}">
       ${button('folder','浏览','folder','',String(i))}${smallButton('removeProject','移除项目','trash',String(i))}</div>`).join('');
   return panel('访问范围','shield',
-    toggleField('workEnabled','启用私聊任务','只允许绑定的主人使用。关闭后暂停项目任务和历史会话访问。')
-    +toggleField('localHistory','允许查看历史会话','仅绑定的主人可以通过 QQ 查看标题、摘要和问答原文。')
-    + selectField('historyScope','会话范围',{all:'当前 Codex 账号的本地会话',projects:'只显示下方已配置项目'},'普通桥接只在已配置目录启用文件工具。桌面接续会沿用原权限，包括自动接续。',true))
-    +panel('工作项目','folder',`<p class="help">可为项目设置便于在 QQ 中使用的简称。移除只取消授权，不会删除文件。</p>
+    toggleField('workEnabled','启用私聊任务','只有绑定的 QQ 号可以提问。关掉后，不能再通过 QQ 派任务或查历史。')
+    +toggleField('localHistory','允许查看历史会话','打开后，你可以在 QQ 里查找以前的对话，查看标题、摘要和原文。')
+    + selectField('historyScope','会话范围',{all:'当前 Codex 账号的本地会话',projects:'只显示下方已配置项目'},'只想看几个项目，就选「只显示下方已配置项目」，再添加文件夹。选全部本地会话，会让绑定的 QQ 看到其他项目的对话。',true))
+    +panel('工作项目','folder',`<p class="help">点「添加项目」，再点「浏览」选文件夹。给它起个好记的名字，比如「论文」。从列表移除项目不会删掉文件。</p>
       ${projects}<div class="actionRow">${button('addProject','添加项目','plus','','',draft.projects.length>=20)}
       ${button('useExample','使用示例','','ghost')}<div class="flex"></div><span class="fine">${draft.projects.length} / 20</span></div>`)
-    +panel('文件操作','lock',selectField('sandbox','已配置项目的执行权限',{'read-only':'只读','workspace-write':'允许写入工作区'},'只读可以读取文件并运行只读命令。写入权限会应用到上述所有项目。',true)
+    +panel('文件操作','lock',selectField('sandbox','已配置项目的执行权限',{'read-only':'只读','workspace-write':'允许写入工作区'},'第一次建议保留只读。允许写入后，Codex 可以修改上面所有项目的文件。接着桌面端的对话聊时，按原会话权限执行。',true)
       + (draft.sandbox==='workspace-write'?note('已开启写入。请只添加信任的项目目录，并在修改前做好版本备份。','warn'):''));
 }
 function desktopPanel() {
   const w=state.work;
   if (!w || !config.localHistory) return panel('原会话双向同步与自动推送','swap',
-    '<p>先开启私聊任务和会话历史，选择 QQ 可以看到的项目。保存后回到这里，开启自动连接和推送。</p>'+
+    '<p>想在 QQ 里继续电脑上的对话？先到「项目与权限」打开「启用私聊任务」和「允许查看历史会话」。选好项目并保存，再回这里打开自动连接。</p>'+
     button('nav','项目与权限','folder','ghost','projects'));
   const ds=w.desktopState;
   const label={ready:'已连接',connecting:'连接中',error:'连接异常'}[ds]||'未连接';
   return panel('Codex 桌面端','terminal',toggleField('autoDesktop','启动时自动连接，切换后直接续聊',
-    '原会话双向同步。QQ 选中后直接提问，电脑打开同一条对话就能看到。QQ 创建的会话已经在桌面打开时，也能在原处续聊。')+
-    `<p>桌面接续沿用原会话权限和工具，可能读写文件。普通桥接仍使用工作台权限。发 /退出接续 可单独切回普通桥接。</p>
+    '在 QQ 里选好对话就能直接问。回到 Codex 桌面端，打开同一条对话，就能看到手机上的问答。')+
+    `<p>接着桌面端的对话聊时，Codex 会沿用原会话的权限。即使工作台设成了只读，也可能改文件。想改用工作台的权限，在 QQ 发 /退出接续。</p>
     ${w.desktopAvailable ? `${w.desktopIssue?note(w.desktopIssue,'warn'):''}<div class="row">
       ${button('connectDesktop',ds==='connecting'?'正在连接':'重新连接','refresh','ghost','',w.busy||ds==='connecting')}
       ${button('desktopLink',w.viaDesktop?'退出桌面接续':'接续当前会话','swap','',w.selected?.id||'',!w.selected?.id||w.selected?.fork||w.busy)}
       </div><p class="fine">${esc(w.selected ? (w.viaDesktop?'桌面端原权限 · ':'工作台权限 · ')+(w.selected.title||'当前会话') : '请先切换到已有会话')}</p>` :
       note('这台电脑暂时无法使用 Windows 桌面接续，普通桥接仍然可用。')}
-    <details><summary>如何在两端继续同一段对话？</summary><p>开启自动连接并保存。在 QQ 说“查看历史会话”，再说“切换到第三个”。收到摘要后直接提问。想在 QQ 自动收到桌面端的答复，打开下方的「QQ 私聊推送」。也可以随时说“查看结果”。</p><p>如果当前标题有“副本”，说“回到原会话”可按来源切换。两边的旧记录各自保留。桌面接续时 /停止 只停止等待。</p></details>`,
+    <details><summary>如何在两端继续同一段对话？</summary><p>打开上面的开关并保存。在 QQ 发「查看历史会话」，按列表编号选，比如「切换到第三个」。看完摘要，确认选对了就直接提问。想收到电脑上的新回复，打开下方的「QQ 私聊推送」。</p><p>标题里有「副本」时，发「回到原会话」可以切回去。两边的旧消息会各自保留。桌面端正在处理任务时，发 /停止 只能让工作台停止等待。</p></details>`,
     tag(label,ds==='ready'?'ok':ds==='error'?'gold':'gray'));
 }
 function pushNote() {
@@ -217,10 +217,10 @@ function codexSettings() {
     <div class="row">${button('test','检查本机环境','shield','','codex')}<span class="fine">使用首个配置的项目检查登录与沙箱。</span></div>`)
     +'<div id="desktopPanel">'+desktopPanel()+'</div>'
     +(config.workEnabled && config.localHistory ? panel('QQ 私聊推送','phone',
-      toggleField('pushReplies','自动推送当前会话的新回复','只发给已绑定的主人。跟随标有“QQ 当前”的会话，预览其他会话不会切换。只发最终答复，QQ 已处理的轮次不会重复推送。')+
+      toggleField('pushReplies','自动推送当前会话的新回复','只把标有「QQ 当前」的对话里的最终回复发给你。在 QQ 里切换对话，推送也会跟着切换。预览不影响推送。')+
       '<div id="pushNote" aria-live="polite">'+pushNote()+'</div>'+
-      '<p class="fine">保存后在已绑定的私聊说“推送状态”。看到“推送中”后，到电脑同一条会话提问，等 QQ 收到“Codex · 桌面新回复”。</p>'+
-      '<details><summary>怎样暂停或关闭？</summary><p>在 QQ 说“暂停推送”或“恢复推送”。要关闭，在这里关掉开关并保存。收件地址由 Windows 加密保存，暂停或关闭后清除。重启或恢复后不补发旧消息。漏看的答复可在原会话说“查看结果”回看。</p></details>'):'')
+      '<p class="fine">保存后，给机器人发「推送状态」。看到「推送中」，在电脑上打开同一条对话，问一句话。答完后，QQ 里会收到「Codex · 桌面新回复」。</p>'+
+      '<details><summary>怎样暂停或关闭？</summary><p>临时停一下，在 QQ 发「暂停推送」，想继续就发「恢复推送」。要彻底关掉，在这里关掉开关并保存。暂停或关闭会清除电脑上加密保存的收件地址。之前的消息不会补发，漏看了可以在原会话发「查看结果」。</p></details>'):'')
     +panel('旧版权限修复','chat',`<p>普通桥接完成后使用内置只读权限保存会话。旧版创建的会话如果提示找不到权限配置，可先在会话列表切换到该会话，再检查修复。</p>
     <div class="row">${button('repair','检查当前会话','refresh','', '',!state.work?.selected?.id)}<span class="fine">不会追加对话或重新执行任务。</span></div>`)
     +panel('本机环境','code',`<div class="entry"><b>运行时</b><span class="muted">Node.js ${esc(info.node)}</span></div>
@@ -255,9 +255,9 @@ function logPage() {
 function helpPage() {
   const rows=list=>list.map(([cmd,text])=>`<div class="helpRow"><code>${esc(cmd)}</code><span>${esc(text)}</span></div>`).join('');
   return qqTutorial.help()+panel('原会话双向同步与自动推送','swap',
-    '<p><b>1　选范围</b>　在「项目与权限」开启历史。只看到示例时，添加项目文件夹，或选择「当前 Codex 账号的本地会话」。保存更改。</p>'+
-    '<p><b>2　接续原会话</b>　在「Codex」开启自动连接并保存。QQ 里说“查看历史会话”“切换到第二个”，核对标题和权限后提问。在电脑上打开同一条对话就能看到刚才的问答。桌面接续沿用原权限，可能改动文件。</p>'+
-    '<p><b>3　收新答复</b>　想让桌面答复自动发到 QQ，在「QQ 私聊推送」打开开关并保存。私聊发“推送状态”，等工作台显示“推送中”。只有标着“QQ 当前”的会话会发来最终答复。</p>'+
+    '<p><b>1　选好想在 QQ 里看到的对话</b><br>在「项目与权限」打开「允许查看历史会话」。只有「示例」？添加平时用的项目文件夹，或选「当前 Codex 账号的本地会话」，再点「保存更改」。</p>'+
+    '<p><b>2　在手机上接着聊</b><br>在「Codex」里打开自动连接并保存。给机器人发「查看历史会话」，按编号选一条，比如「切换到第二个」。看清标题和权限再提问。回到电脑，打开同一条对话就能看到刚才的问答。桌面端会沿用原会话的权限，可能改文件。</p>'+
+    '<p><b>3　想收到电脑上的新回复？</b><br>在「QQ 私聊推送」里打开开关并保存。给机器人发「推送状态」。工作台显示「推送中」后，只会把标着「QQ 当前」的对话里的最终回复发到 QQ。</p>'+
     '<div class="row">'+button('nav','项目与权限','folder','ghost','projects')+button('nav','连接与推送设置','terminal','ghost','codex')+'</div>')
     +panel('在 QQ 里这样说','chat',rows([
     ['查看历史会话','按最近更新时间列出会话。说“下一页”可以翻页。'],
@@ -265,8 +265,8 @@ function helpPage() {
     ['查看示例项目的会话','把“示例”换成工作台中的项目名，只看这个项目的会话。'],
     ['看看第三个','只预览。看完说“接着这条聊”，或者“返回列表”。'],
     ['切换到第三个','按本页位置选择，自动回顾进展。刚看完列表，直接回编号也行。'],
-    ['继续上次的论文修改','匹配标题、项目或开场提问。目标明确时直接接续，有多条时选一个。'],
-    ['继续上次的论文修改，先检查摘要','切换后直接处理逗号后面的任务。目标不明确时不发送任务。'],
+    ['继续上次的论文修改','按标题、项目或第一句提问找。只找到一条就能接着聊，有好几条就选个编号。'],
+    ['继续上次的论文修改，先检查摘要','只有一条符合时，切换后就开始检查摘要。有多条时会先让你选。'],
     ['回到上一个会话','返回上次切换前的会话。想留在原处就说“取消选择”。'],
     ['留在当前会话','选错编号或切换失败时，明确留在原会话。尚未发送的正文需重新发送。'],
     ['收藏当前会话','可在电脑点标题旁的星标。说“查看收藏”能看到同一份收藏夹。'],
@@ -285,10 +285,10 @@ function helpPage() {
       ['/状态　/动态','查看任务进度和最近执行的步骤。'],['/补充 先写测试','调整正在运行的任务。'],['/排队 内容','在当前任务后继续，最多 3 条。'],
       ['/停止','普通任务请求停止并清空排队。桌面接续只停止等待，请到原会话核对。'],['/任务记录','查找当前项目的任务编号。'],['/结果 12 2','查看任务 12 的第 2 页。'],
     ]))
-    +panel('使用提示','shield',`<p>QQ 和工作台共用一个目标会话。普通桥接按项目权限执行，桌面接续使用原会话的权限和工具。请等一端执行结束后再在另一端发消息。</p>
-      <details><summary>在外面使用时要注意什么？</summary><p>电脑需保持开机联网，应用需保持运行。息屏不影响处理，休眠或退出工作台会断开连接。长任务的回复可能超过 QQ 的被动回复窗口，可说“查看结果”查询当前会话。</p></details>
+    +panel('使用提示','shield',`<p>标着「QQ 当前」的对话就是你在手机上选的那一条。等电脑上这一轮答完，再从手机接着问。</p>
+      <details><summary>在外面使用时要注意什么？</summary><p>让电脑连着网，工作台保持打开。屏幕可以关，电脑别休眠。长任务做完了还没收到消息，可以在原会话发「查看结果」。</p></details>
       <details><summary>为什么只能看到示例会话？</summary><p>会话列表显示“仅显示已配置项目 · 示例”时，点「调整范围」，添加你实际使用的项目文件夹并保存。需要浏览更多项目时，再核对「会话范围」。已归档、临时、其他账号和云端独有会话不会列入列表。</p></details>
-      <details><summary>在哪里管理所有设置？</summary><p>在左侧配置页统一调整，多个页面的修改可以一起保存。AppSecret使用 Windows 当前用户保护。目录及本机的历史正文请按私人数据保管。</p></details>`);
+      <details><summary>在哪里管理所有设置？</summary><p>左侧「配置」下的几个页面可以一起保存。Windows 会为当前账号加密保存 AppSecret。请保管好本机的数据文件夹，里面可能有你的聊天记录。</p></details>`);
 }
 let savingSettings=false;
 function refreshButtons() {
@@ -454,7 +454,7 @@ const settingsActions = {
         qqCheck='passed';
         refreshQQ();
       }
-      await modal('检查通过',result+(qq && pendingQQ()?'\n\n检查不会保存设置。关闭提示后，点「保存更改」使设置生效。':''));
+      await modal('检查通过',result+(qq && pendingQQ()?'\n\n检查不会保存设置。点「知道了」，再点「保存更改」。看到「QQ 已连接」后就能绑定自己的 QQ。':''));
     } catch (error) {
       if (qq && revision!==qqRevision) return;
       if (qq) { qqCheck='failed'; refreshQQ(); }
@@ -466,7 +466,7 @@ const settingsActions = {
   forget:key=>{resetQQCheck();draft[key]=!draft[key];draft.secret='';markDirty();renderSettings();},
   pair:async()=>{await rpc('pair');await sync();},
   unbind:async()=>{
-    if (await modal('解除主人绑定','当前主人将无法继续通过 QQ 访问本机。请用新配对码重新绑定。','解除绑定','取消',true)) {
+    if (await modal('解除主人绑定','解除后，这个 QQ 号就不能再使用这台电脑上的 Codex。下次使用要重新配对。','解除绑定','取消',true)) {
       await rpc('unbind',{confirm:true});
       clearBook();await sync();toast('已解除绑定');
     }

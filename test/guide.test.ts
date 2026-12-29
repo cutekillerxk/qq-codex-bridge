@@ -14,7 +14,7 @@ const setup = readDoc('docs/qq-bot-setup.md');
 const config = readDoc('docs/配置与排错.md');
 const dev = readDoc('docs/开发与验收.md');
 const messages = (text: string) => [...text.matchAll(/^```text\n([^\n]+)\n```$/gm)].map(m => m[1]);
-const pairing = messages(setup.split('\n## 6 绑定验证\n')[1].split('\n## ')[0]);
+const pairing = messages(setup.split('\n## 6 绑定账号\n')[1].split('\n## ')[0]);
 const exercise = config.split('\n### 验证双向接续\n')[1].split('\n## ')[0];
 
 test('首页、配置教程和排错指南的站内链接指向有效小节', () => {
@@ -55,14 +55,17 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   for (const url of urls.slice(0,2)) assert.ok(setup.includes(']('+url+')'), url);
   assert.deepEqual([...web.matchAll(/'https:\/\/[^']+'/g)].map(m=>m[0].slice(1,-1)), urls);
   for (const url of urls) assert.ok(native.includes('return "'+url+'";'), url);
+  for (const original of ['从零配好-qq-机器人','1-注册平台','3-获取凭据','4-设置私聊','6-绑定验证']) {
+    assert.ok(setup.includes('<a name="'+original+'"></a>'), '旧版教程的书签仍然可用 '+original);
+  }
   assert.equal(pairing.length, 3);
   for (const text of pairing) assert.ok(web.includes(text), text);
 });
 
 test('首次创建的手动连接入口和已有机器人的凭据入口分开说明', () => {
   const web = readDoc('web/qq-guide.js');
-  const start = setup.split('## 2 创建机器人')[1].split('## 4 设置私聊')[0];
-  const steps = web.split("name:'创建机器人'")[1].split("name:'设置私聊'")[0];
+  const start = setup.split('## 2 创建机器人')[1].split('## 4 打开私聊')[0];
+  const steps = web.split("name:'创建机器人'")[1].split("name:'打开私聊'")[0];
   for (const doc of [guide, start, steps]) {
     assert.ok(doc.includes('查看手动连接参数'));
     assert.ok(doc.indexOf('设置 AI 服务') >= 0 && doc.indexOf('设置 AI 服务') < doc.indexOf('查看手动连接参数'));
@@ -75,17 +78,35 @@ test('首次创建的手动连接入口和已有机器人的凭据入口分开�
   }
 });
 
+test('第一次使用能分清编号、密钥和配对码，也能从已有机器人的入口开始', () => {
+  const guidePart=setup.split('## 3 填编号和密钥')[1].split('## 4 打开私聊')[0];
+  const step=readDoc('web/qq-guide.js').split("name:'填编号和密钥'")[1].split("name:'打开私聊'")[0];
+  for (const text of [guidePart, step]) {
+    assert.match(text,/刚创建[\s\S]*以前建过[\s\S]*开发设置 → AppID 接入凭证/);
+    assert.match(text,/AppID.*编号/);
+    assert.match(text,/AppSecret.*密钥/);
+    assert.match(text,/不要把 AppSecret 发到 QQ/);
+  }
+  assert.match(setup,/一个空格.*12 位配对码/);
+  assert.match(setup,/10 分钟内有效/);
+  assert.ok(setup.indexOf('## 6 绑定账号') < setup.indexOf('## 双向同步与自动推送'));
+});
+
 test('新号能从创建通知找到私聊，区分连接、绑定和试聊', () => {
   const web = readDoc('web/qq-guide.js');
-  const privateGuide = setup.split('\n## 4 设置私聊\n')[1].split('\n## 5 连接工作台\n')[0];
-  const privateStep = web.split("name:'设置私聊'")[1].split("name:'连接工作台'")[0];
+  const privateGuide = setup.split('\n## 4 打开私聊\n')[1].split('\n## 5 连接工作台\n')[0];
+  const privateStep = web.split("name:'打开私聊'")[1].split("name:'连接工作台'")[0];
   for (const doc of [privateGuide, privateStep]) {
     const notice = doc.indexOf('机器人已成功创建');
-    assert.ok(notice >= 0 && notice < doc.indexOf('事件订阅与回调地址'));
+    assert.ok(notice >= 0);
+    const settings = doc.indexOf('事件订阅与回调地址');
+    if (settings >= 0) assert.ok(notice < settings);
     assert.match(doc, /浏览器.*旧号/);
     assert.ok(doc.includes('去机器人管理页'));
     assert.ok(doc.includes('名片码'));
   }
+  assert.ok(setup.indexOf('事件订阅与回调地址') > setup.indexOf('## 卡住了怎么查'));
+  assert.doesNotMatch(privateGuide, /WebSocket|Webhook|IP 白名单|事件订阅与回调地址/);
   for (const doc of [setup, web]) {
     assert.match(doc, /检查通过.*知道了/);
     assert.match(doc, /12 位配对码/);

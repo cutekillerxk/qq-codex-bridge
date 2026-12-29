@@ -88,7 +88,7 @@ export async function verifyOnboarding(browser, root, files) {
     await shown('#qqError','AppID');
     assert.equal(await focus(),'field-appId');
     await click('#qqError button');
-    await shown('#qqGuideTitle','同名输入框');
+    await shown('#qqGuideTitle','AppID 和 AppSecret');
     await click('#qqGuide [data-value="bots"]');
     assert.deepEqual(links,[{target:'bots'}]);
     await click('#qqGuide summary');
@@ -127,6 +127,8 @@ export async function verifyOnboarding(browser, root, files) {
     await shown('#modal','检查不会保存设置');
     await click('[data-action="okDialog"]');
     await shown('#qqTestNote','还未保存');
+    await shown('#qqGuideTitle','检查通过，再点一下「保存更改」');
+    assert.doesNotMatch(await page.locator('#qqGuideInstructions').innerText(),/点「测试 QQ 凭据」/);
     await shown('#pairBox','凭据检查通过');
     assert.equal(checks,2);
     assert.ok(!existsSync(configPath));
@@ -136,7 +138,7 @@ export async function verifyOnboarding(browser, root, files) {
     await click('#qqGuide [data-action="qqGuideSave"]');
     await until(()=>gateway.identify.length===1);
     await shown('#qqGuideStatus','正在连接');
-    await shown('.guideMenu [aria-current]','绑定验证');
+    await shown('.guideMenu [aria-current]','绑定账号');
     assert.ok(!readFileSync(configPath,'utf8').includes(appSecret));
     assert.ok(service.info().draft.hasSecret);
     assert.equal(await secret.inputValue(),'');
@@ -145,6 +147,8 @@ export async function verifyOnboarding(browser, root, files) {
     await assert.rejects(service.dispatch('pair'),/QQ 已连接/);
     gateway.ready();
     await shown('#qqGuideStatus','QQ 已连接');
+    await shown('#qqGuideTitle','绑定自己的 QQ');
+    await shown('#qqGuideInstructions','12 位配对码');
     await click(jump);
     assert.equal(await focus(),'pairBox');
     const code=page.locator('.pairCode');
@@ -210,7 +214,12 @@ export async function verifyOnboarding(browser, root, files) {
     // A saved, disconnected bot should offer Connect, never Save or re-pair.
     await click('#connection [data-action="toggle"]');
     await shown('#net','QQ 未连接');
-    await step(5);
+    await shown('#qqGuideTitle','先回第 5 步连接 QQ');
+    assert.ok(await page.locator(jump).isHidden());
+    assert.equal(await page.locator('#qqGuidePractice code').count(),0);
+    await present();
+    await click('.guideActions [data-action="qqGuideStep"][data-value="4"]');
+    await shown('#qqGuideTitle','编号和密钥已经保存');
     await click('#qqGuide [data-action="qqGuideConnect"]');
     await until(()=>gateway.identify.length===4);
     await shown('#qqGuideStatus','正在连接');

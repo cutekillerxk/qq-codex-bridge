@@ -312,7 +312,7 @@ export class DesktopService {
             if (!result?.url?.startsWith('wss://')) throw new PublicError('没有获得可用的 QQ 网关。');
           }
           this.log('QQ 凭据验证通过', 'ok');
-          return 'QQ 凭据有效' + (s.transport === 'websocket' ? '，网关可用' : '') + '。未发送消息。';
+          return 'AppID 和 AppSecret 可以用。这次检查没有给 QQ 发消息。';
         } catch (e) { throw new PublicError(qqError(e)); }
         finally { bot.stop(); }
       }

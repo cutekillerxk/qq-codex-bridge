@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.7',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.8',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -156,7 +156,7 @@ try {
           }
           case 'connectDesktop':result='Codex 桌面端已连接。';break;
           case 'openGuideLink':result=!window.noBrowser && ['platform','bots','guide'].includes(p.target);break;
-          case 'test': result=p.name==='qq'?'QQ 凭据有效，网关可用。未发送消息。':'示例版本 · chatgpt · 示例模型 · readOnly';break;
+          case 'test': result=p.name==='qq'?'AppID 和 AppSecret 可以用。这次检查没有给 QQ 发消息。':'示例版本 · chatgpt · 示例模型 · readOnly';break;
           case 'folder': result=fresh?'D:\\我的项目\\练习':'D:\\demo\\检验';break;
           case 'desktopLink':state.work.viaDesktop=p.viaDesktop; result='接续方式已更新';break;
           case 'task':result=true;break;
@@ -446,9 +446,18 @@ try {
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='openGuideLink').length),0);
   await page.setViewportSize({width:1230,height:910});
   await guideShot('first-guide',page.locator('#body .panel').first());
+  assert.deepEqual(await guide.locator('.guideMenu li button').allTextContents(),
+    ['1登录平台','2创建机器人','3填编号和密钥','4打开私聊','5连接工作台','6绑定账号']);
+  for (const [i,pattern] of [/扫一扫/,/先别关/,/刚创建[\s\S]*以前建过[\s\S]*不要把 AppSecret 发到 QQ/,/创建机器人的账号[\s\S]*先别发消息/,/检查通过[\s\S]*保存更改/].entries()) {
+    await guide.locator('.guideMenu li button').nth(i).click();
+    const text=await guide.locator('#qqGuideInstructions').innerText();
+    assert.match(text,pattern);
+    assert.doesNotMatch(text,/Webhook|白名单|网关|事件订阅|回调地址/);
+  }
+  await guide.locator('.guideMenu li button').first().click();
   await page.setViewportSize({width:1230,height:786});
-  await guide.getByRole('button',{name:'已有机器人，去找凭据'}).click();
-  await page.locator('#qqGuideTitle').filter({hasText:'同名输入框'}).waitFor();
+  await guide.getByRole('button',{name:'已有机器人，从第 3 步开始'}).click();
+  await page.locator('#qqGuideTitle').filter({hasText:'AppID 和 AppSecret'}).waitFor();
   await page.setViewportSize({width:1120,height:630});
   await action('qqGuideJump').click();
   await page.locator('#field-appId').fill('12340000');
@@ -469,7 +478,7 @@ try {
   const stepTitle=page.locator('#qqGuideTitle');
   const nextStep=guide.getByRole('button',{name:'下一步'});
   const previousStep=guide.getByRole('button',{name:'上一步'});
-  for (const expected of ['用自己的 QQ','私聊机器人','同名输入框','找到聊天窗口','保存并连接']) {
+  for (const expected of ['用自己的 QQ','给机器人起个','AppID 和 AppSecret','找到刚才的机器人','保存并连接']) {
     await stepTitle.filter({hasText:expected}).waitFor();
     if (await nextStep.count()) await nextStep.click();
   }
@@ -478,7 +487,9 @@ try {
   await page.locator('#qqError').filter({hasText:'AppID'}).waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'field-appId');
   await guide.locator('.guideMenu li button').last().click();
-  await stepTitle.filter({hasText:'私聊里绑定'}).waitFor();
+  await stepTitle.filter({hasText:'先连上 QQ'}).waitFor();
+  assert.equal(await action('qqGuideJump').isHidden(),true);
+  assert.match(await guide.locator('#qqGuideInstructions').innerText(),/第 3 步.*第 5 步/);
   assert.equal(await guide.locator('.guidePractice').count(),0);
   await previousStep.click();
   assert.equal(await guide.locator('[aria-current="step"]').innerText().then(s=>s.includes('连接工作台')),true);
@@ -555,7 +566,7 @@ try {
   assert.ok(await action('qqGuideTest').isEnabled());
   await page.locator('#field-appId').fill('12340000');
   await action('test','qq').click();
-  await page.getByText('QQ 凭据有效，网关可用。未发送消息。').waitFor();
+  await page.getByText('AppID 和 AppSecret 可以用。这次检查没有给 QQ 发消息。').waitFor();
   await action('okDialog').click();
   assert.ok(await action('qqGuideSave').isEnabled());
   // Capture the guide alone, never the form containing the synthetic credential.
@@ -588,6 +599,8 @@ try {
   await page.evaluate(()=>window.completePairing());
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
   assert.match(await stepTitle.innerText(),/已绑定主人，试发「怎么用」/);
+  assert.match(await guide.locator('summary').innerText(),/收到用法说明/);
+  assert.doesNotMatch(await guide.locator('#qqGuideInstructions').innerText(),/配对码|刷新配对/);
   await toggleGuide.click();
   await activeStep.filter({hasText:'试发消息'}).waitFor();
   await page.locator('#setupGuide').getByRole('button',{name:'试聊示例'}).click();

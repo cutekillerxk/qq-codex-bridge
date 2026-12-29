@@ -4,7 +4,7 @@
 
 把自己的 QQ 机器人连到电脑上的 Codex，出门后也能用手机接着聊。
 
-**[下载 Windows x64 便携版 2.4.7](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7.zip)**
+**[下载 Windows x64 便携版 2.4.8](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.8/QQ-Codex-Bridge-2.4.8.zip)**
 
 [配置 QQ 机器人](docs/qq-bot-setup.md) · [继续电脑上的对话](#桌面续聊) · [自动推送](#自动推送)
 
@@ -28,20 +28,20 @@
 
 工作台跑在你平时用 Codex CLI 的 Windows 电脑上，不用租服务器。QQ 只需在手机上登录，目前只支持私聊。
 
-[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7.zip)。程序未签名，运行前可以先[核对校验值](docs/开发与验收.md#校验下载)。
+[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.8/QQ-Codex-Bridge-2.4.8.zip)。程序未签名，运行前可以先[核对校验值](docs/开发与验收.md#校验下载)。
 
 右键点击下载的 ZIP 文件，选 **全部提取**。打开 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`。
 
 ### 配置 QQ 机器人
 
-点工作台里的 **从零开始**，跟着[图文教程](docs/qq-bot-setup.md)操作。已经有机器人？直接看[第 3 步，获取 AppID 和 AppSecret](docs/qq-bot-setup.md#3-获取凭据)。
+点工作台里的 **从零开始**，跟着[图文教程](docs/qq-bot-setup.md)操作。已经有机器人？直接看[第 3 步，获取 AppID 和 AppSecret](docs/qq-bot-setup.md#3-填编号和密钥)。
 
-1. 在电脑上打开 [QQ 开放平台](https://q.qq.com/#/apps)，用手机 QQ [扫码登录](docs/qq-bot-setup.md#1-注册平台)。
+1. 在电脑上打开 [QQ 开放平台](https://q.qq.com/#/apps)，用手机 QQ [扫码登录](docs/qq-bot-setup.md#1-登录平台)。
 2. 在「我的机器人」里点[创建机器人](docs/qq-bot-setup.md#2-创建机器人)，填好昵称。看到「设置 AI 服务」时先别关网页。
-3. 滚到页面底部，点 [查看手动连接参数](docs/qq-bot-setup.md#3-获取凭据)，再往下滚一点。把 AppID 和 AppSecret 填进工作台。**别把密钥发到 QQ。**
-4. 用创建机器人的 QQ 号，在手机上点「机器人已成功创建」的通知，[进入私聊](docs/qq-bot-setup.md#4-设置私聊)。找不到通知就搜机器人的昵称。
+3. 滚到页面底部，点 [查看手动连接参数](docs/qq-bot-setup.md#3-填编号和密钥)，再往下滚一点。把 AppID 和 AppSecret 填进工作台。**别把密钥发到 QQ。**
+4. 用创建机器人的 QQ 号，在手机上点「机器人已成功创建」的通知，[进入私聊](docs/qq-bot-setup.md#4-打开私聊)。找不到通知就搜机器人的昵称。
 5. 回到工作台，点 [测试 QQ 凭据](docs/qq-bot-setup.md#5-连接工作台)。通过后点 **保存更改**，等左下角显示「QQ 已连接」。
-6. 把工作台「私聊绑定」里的[整行配对指令](docs/qq-bot-setup.md#6-绑定验证)发给自己的机器人。收到「绑定成功」后，发 `怎么用` 试试。
+6. 把工作台「私聊绑定」里的[整行配对指令](docs/qq-bot-setup.md#6-绑定账号)发给自己的机器人。收到「绑定成功」后，发 `怎么用` 试试。
 
 [试聊两轮](docs/qq-bot-setup.md#试聊两轮) · [收不到回复怎么办](docs/qq-bot-setup.md#卡住了怎么查) · [从旧版升级](#升级和本机数据)
 
@@ -109,7 +109,7 @@
 
 数据默认保存在 `%LOCALAPPDATA%\QQCodexBridge`。
 
-[2.4.7 版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.7) · [更新日志](CHANGELOG.md) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/SHA256SUMS.txt)
+[2.4.8 版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.8) · [更新日志](CHANGELOG.md) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.8/QQ-Codex-Bridge-2.4.8-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.8/SHA256SUMS.txt)
 
 ---
 
