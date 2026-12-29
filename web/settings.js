@@ -49,13 +49,21 @@ function secretField(key,title) {
   const action=has ? button('forget',draft[remove]?'撤销清除':'清除','','ghost',remove) : '';
   return inputField(key,title,{type:'password',hint:secretHint(),action,help:secretHelp()});
 }
+// The Windows launcher and the canonical project path may differ in case.
+// This comparison only controls display. The service validates project access.
+function isSampleDirectory(path) {
+  const key=p=>p.replaceAll('/','\\').replace(/\\+$/,'').toLowerCase();
+  return !!path && !!info.sampleDir && key(path)===key(info.sampleDir);
+}
 function pendingQQ() {
   return draft.appId.trim()!==config.appId || !!draft.secret?.trim() || !!draft.removeSecret ||
     draft.transport!==config.transport || draft.sandboxQQ!==config.sandboxQQ ||
     (draft.transport==='webhook' && draft.webhookPort!==config.webhookPort);
 }
 function qqProgress() {
-  if (pendingQQ()) return {stage:'draft',tip:qqCheck==='passed'?'凭据检查通过。点右上角「保存更改」后，新设置才会生效。':
+  if (pendingQQ()) return {stage:'draft',tip:qqCheck==='passed'?'凭据检查通过。点「保存更改」后，新设置才会生效。':
+    qqCheck==='checking'?'正在检查凭据和网关，不会发消息。':qqCheck==='failed'?testNote():
+    draft.appId.trim() && (draft.secret?.trim() || canReuseSecret())?'已填写连接设置。请先点「测试 QQ 凭据」，通过后再保存。':
     '连接设置尚未保存。填好第 3 步的两项凭据，按第 5 步测试并保存。'};
   if (!config.appId || !config.hasSecret || state.invalid) return {stage:'empty',tip:'先在「QQ 连接」填写 AppID 和 AppSecret，测试通过后点「保存更改」。'};
   if (state.connected && ['connecting','reconnecting'].includes(state.status))
@@ -71,23 +79,25 @@ function makePairBox() {
   if (stage==='draft' && (!config.appId || !config.hasSecret))
     return note(qqCheck==='passed'?'凭据检查通过。请点右上角「保存更改」，连接成功后就能绑定。':'请先测试 QQ 凭据并保存。连接成功后，这里会显示一次性配对指令。');
   if (stage==='draft') return note('连接设置尚未保存，已隐藏原机器人的绑定信息。保存更改或撤销修改后再查看。');
-  if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">仅此 QQ 私聊可以查看会话和控制工作。</div></div>${button('unbind','解除绑定','','danger')}</div>`;
+  if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">仅此 QQ 私聊可以查看会话和控制工作。${stage==='bound'?'在机器人私聊发「怎么用」检查收发。':''}</div>
+    ${stage==='bound'?button('qqGuideStep','查看试聊方法','chat','link','5'):''}</div>${button('unbind','解除绑定','','danger')}</div>`;
   if (stage!=='pair' || !state.pair) return `<div class="entry"><div><b>尚未绑定</b><div class="fine">${esc(tip)}</div></div>${button('pair','生成配对码','refresh','', '',stage!=='pair')}</div>`;
-  return `<p>请在自己的 QQ 私聊中发送以下指令。有效期 10 分钟，请勿转发。</p>
+  return `<p>在自己机器人的私聊中手输下面一整行，保留中间的空格。10 分钟内有效，别转发，也别粘贴密钥。</p>
     <div class="row"><span class="pairCode">/绑定 ${esc(state.pair.value)}</span>${button('pair','刷新配对码','refresh','ghost')}</div>`;
 }
 function setupGuide() {
   const progress=qqProgress();
   if (progress.stage==='bound' && config.workEnabled && config.localHistory) return '';
   const step=progress.stage==='bound'?2:progress.stage==='pair'?1:0;
-  const steps=['连接机器人','绑定自己的 QQ','选择会话范围'];
-  const tip=progress.stage==='empty'?'第一次用 QQ 开放平台？跟着教程创建机器人。已有凭据可直接在下方填写。'
-    :step===2?'已绑定。想接着电脑上的对话聊，可以开启会话历史，选择范围并保存。需要桌面原权限时，再到 Codex 开启自动连接。':progress.tip;
-  const jump=step===2?button('nav','项目与权限','folder','link','projects'):
+  const steps=['连接机器人','绑定自己的 QQ','试发消息'];
+  const tip=progress.stage==='empty'?'用手机 QQ 扫码，在电脑上配置。第一次用点「从零开始」，已有凭据可直接在下方填写。'
+    :step===2?'先在私聊发「怎么用」。想接着电脑上的对话聊，再去「项目与权限」开启历史。':progress.tip;
+  const jump=step===2?button('qqGuideStep','试聊示例','chat','primary','5')+button('nav','项目与权限','folder','link','projects'):
+    step===1?button('qqGuideStep','去绑定','lock','primary','5'):
     progress.stage==='empty'?button('startQQGuide','从零开始','book','primary'):'';
   return `<div class="setupGuide"><ol aria-label="首次连接">${steps.map((label,i)=>
-    `<li ${i===step?'aria-current="step"':''} class="${i<step?'done':''}"><span>${i<step?icon('check',14):i+1}</span>${label}</li>`).join('')}</ol>
-    <div class="line"><span class="flex">${tip}</span>${jump}</div></div>`;
+    `<li ${i===step?'aria-current="step"':''} class="${i<step?'done':''}"><span>${icon(i<step?'check':['robot','lock','chat'][i],14)}</span>${label}</li>`).join('')}</ol>
+    <div class="row"><span class="flex">${tip}</span>${jump}</div></div>`;
 }
 function testNote() {
   if (qqCheck==='failed') return '检查未通过。请核对第 3 步的凭据、第 4 步的接入方式和 IP 白名单，再重试。';
@@ -262,6 +272,7 @@ function helpPage() {
 }
 let savingSettings=false;
 function refreshButtons() {
+  if (page==='qq') qqTutorial.refreshNext();
   if (savingSettings && $('saveButtons')) {
     $('saveButtons').innerHTML=button('save','正在保存…','','primary','',true);
     return;
@@ -300,6 +311,8 @@ function updatePage(old) {
   const netChange=old.status!==state.status||old.fault!==state.fault||old.connected!==state.connected;
   if (page==='qq') {
     if (old.pair?.value!==state.pair?.value||old.bound!==state.bound||netChange) refreshQQ();
+    else if (old.work?.cwd!==state.work?.cwd || old.work?.viaDesktop!==state.work?.viaDesktop ||
+      old.work?.needsSelection!==state.work?.needsSelection || old.work?.needsProject!==state.work?.needsProject) qqTutorial.refresh();
     if (netChange) $('connection').innerHTML=connectionLabel();
   }
   if (page==='codex' && $('desktopPanel') && (old.work?.viaDesktop!==state.work?.viaDesktop ||
@@ -386,7 +399,7 @@ const settingsActions = {
   addProject:()=>{draft.projects.push({name:'',path:''});markDirty();renderSettings();$('body').querySelector('input[data-project="'+(draft.projects.length-1)+'"]')?.focus();},
   removeProject:value=>{draft.projects.splice(Number(value),1);markDirty();renderSettings();},
   useExample:()=>{
-    if (draft.projects.some(p=>p.path===info.sampleDir)) return toast('示例目录已在列表中');
+    if (draft.projects.some(p=>isSampleDirectory(p.path))) return toast('示例目录已在列表中');
     if (draft.projects.length>=20) return toast('最多配置 20 个项目，请先移除不用的目录。',true);
     let name='示例';
     for(let n=2;draft.projects.some(p=>p.name===name);n++) name='示例'+n;
@@ -407,7 +420,7 @@ const settingsActions = {
   test:async(name,t)=>{
     const qq=name==='qq';
     if (qq && !validateQQ(true)) return;
-    if (qq) { resetQQCheck(); refreshQQ(); }
+    if (qq) { resetQQCheck(); qqCheck='checking'; refreshQQ(); }
     const revision=qqRevision;
     const label=t.innerHTML;
     t.innerHTML='<span class="spin">'+icon('refresh',15)+'</span>检查中…';
@@ -418,7 +431,7 @@ const settingsActions = {
         qqCheck='passed';
         refreshQQ();
       }
-      await modal('检查通过',result+(qq && pendingQQ()?'\n\n检查不会保存设置。请点右上角「保存更改」使设置生效。':''));
+      await modal('检查通过',result+(qq && pendingQQ()?'\n\n检查不会保存设置。关闭提示后，点「保存更改」使设置生效。':''));
     } catch (error) {
       if (qq && revision!==qqRevision) return;
       if (qq) { qqCheck='failed'; refreshQQ(); }

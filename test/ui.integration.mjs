@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.3',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.4',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -44,10 +44,19 @@ try {
       Object.assign(state.work,{desktopState:'offline',recent:[],selected:undefined});
       Object.assign(draft,{localHistory:false,appId:'',hasSecret:false});
       info.binary='D:\\示例安装位置\\codex.exe';
-      info.sampleDir=state.work.cwd=draft.projects[0].path='D:\\QQ-Codex-Bridge\\sample-project';
+      info.sampleDir=draft.projects[0].path='D:\\QQ-Codex-Bridge\\sample-project';
+      // Windows may canonicalize letter case even on a clean, unmodified install.
+      state.work.cwd='d:\\qq-codex-bridge\\sample-project';
     }
     window.completePairing=()=>{
       state.bound=true;delete state.pair;
+      listener({data:{event:'change'}});
+    };
+    window.practiceTarget=(kind)=>{
+      state.work.cwd=kind==='other'?'D:\\练习\\sample-project':info.sampleDir.toLowerCase();
+      state.work.viaDesktop=kind==='desktop';
+      state.work.needsSelection=kind==='pending';
+      state.work.needsProject=kind==='blocked';
       listener({data:{event:'change'}});
     };
     window.qqFavorite=(id,enabled)=>{
@@ -437,10 +446,17 @@ try {
   const stepTitle=page.locator('#qqGuideTitle');
   const nextStep=guide.getByRole('button',{name:'下一步'});
   const previousStep=guide.getByRole('button',{name:'上一步'});
-  for (const expected of ['用自己的 QQ','私聊机器人','同名输入框','找到聊天窗口','保存并连接','私聊里绑定']) {
+  for (const expected of ['用自己的 QQ','私聊机器人','同名输入框','找到聊天窗口','保存并连接']) {
     await stepTitle.filter({hasText:expected}).waitFor();
     if (await nextStep.count()) await nextStep.click();
   }
+  assert.equal(await nextStep.count(),0);
+  await guide.getByRole('button',{name:'测试 QQ 凭据'}).click();
+  await page.locator('#qqError').filter({hasText:'AppID'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'field-appId');
+  await guide.locator('.guideMenu li button').last().click();
+  await stepTitle.filter({hasText:'私聊里绑定'}).waitFor();
+  assert.equal(await guide.locator('.guidePractice').count(),0);
   await previousStep.click();
   assert.equal(await guide.locator('[aria-current="step"]').innerText().then(s=>s.includes('连接工作台')),true);
   await action('qqGuideJump').click();
@@ -502,17 +518,28 @@ try {
   assert.equal(await page.locator('#field-secret').inputValue(),'synthetic-value-never-saved');
   assert.equal(await action('save').isEnabled(),true);
   // Do not apply the status of a completed test to different credentials.
+  await toggleGuide.click();
+  await guide.locator('.guideMenu li button').nth(4).click();
   await page.evaluate(()=>window.delayQQCheck=true);
-  await action('test','qq').click();
+  await action('qqGuideTest').click();
+  assert.ok(await action('qqGuideTest').isDisabled());
   await page.locator('#field-appId').fill('12341111');
   await page.evaluate(()=>{window.delayQQCheck=false;window.heldCheck();});
   await page.locator('[data-action="test"][data-value="qq"]:not([aria-busy])').waitFor();
   assert.ok(await page.locator('#modal').isHidden());
   assert.doesNotMatch(await page.locator('#qqTestNote').innerText(),/通过/);
+  assert.equal(await action('qqGuideSave').count(),0);
+  assert.ok(await action('qqGuideTest').isEnabled());
   await page.locator('#field-appId').fill('12340000');
   await action('test','qq').click();
   await page.getByText('QQ 凭据有效，网关可用。未发送消息。').waitFor();
   await action('okDialog').click();
+  assert.ok(await action('qqGuideSave').isEnabled());
+  // Capture the guide alone, never the form containing the synthetic credential.
+  assert.equal(await guide.locator('input,textarea').count(),0);
+  assert.doesNotMatch(await guide.innerText(),/12340000|synthetic-value-never-saved/);
+  await guide.screenshot({path:join(output,'first-connect.png'),animations:'disabled'});
+  await toggleGuide.click();
   assert.equal(await page.locator('.pairCode').count(),0);
   await action('save').click();
   await activeStep.filter({hasText:'绑定自己的 QQ'}).waitFor();
@@ -530,7 +557,27 @@ try {
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
   assert.match(await stepTitle.innerText(),/已绑定主人，试发「怎么用」/);
   await toggleGuide.click();
-  await activeStep.filter({hasText:'选择会话范围'}).waitFor();
+  await activeStep.filter({hasText:'试发消息'}).waitFor();
+  await page.locator('#setupGuide').getByRole('button',{name:'试聊示例'}).click();
+  await guide.locator('.guidePractice').filter({hasText:'Q7-LANTERN'}).waitFor();
+  const prompts=guide.locator('.guidePractice code');
+  assert.equal(await prompts.count(),2);
+  assert.equal(await action('qqGuideJump').isHidden(),true);
+  await guideShot('first-practice',guide);
+  for (const line of await prompts.all()) {
+    await line.focus();
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),await line.innerText());
+  }
+  await guide.locator('summary').click();
+  for (const target of ['other','desktop','pending','blocked']) {
+    await page.evaluate(kind=>window.practiceTarget(kind),target);
+    await prompts.first().waitFor({state:'detached'});
+    await page.evaluate(()=>window.practiceTarget('sample'));
+    await prompts.first().waitFor();
+    assert.ok(await guide.locator('details').evaluate(el=>el.open));
+  }
+  assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='task').length),0);
+  await toggleGuide.click();
   assert.equal(await page.locator('.pairCode').count(),0);
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
   await page.locator('#setupGuide button[data-value="projects"]').click();

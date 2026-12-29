@@ -117,7 +117,7 @@ export class Bridge {
     const owner = this.store.get<string>('owner');
     if (!owner) {
       if (name !== '/绑定' && name !== '/pair') {
-        if (this.rate.ok('welcome', 5, 60_000) && this.store.accept(m)) await reply('请在电脑上启动桥接程序，再私聊发送窗口显示的 /绑定 指令。');
+        if (this.rate.ok('welcome', 5, 60_000) && this.store.accept(m)) await reply('请在电脑打开「QQ 机器人 → 私聊绑定」，在这里发送以 /绑定 开头的整行指令，保留空格。不要发送 AppSecret。');
         return;
       }
       if (!this.rate.ok('pair', 12, 60_000) || !this.store.accept(m)) return;
@@ -130,12 +130,12 @@ export class Bridge {
       if (!this.work) return reply('绑定成功。'+this.pausedHint);
       return reply(this.settings.localHistory
         ? '绑定成功。直接说“查看历史会话”，或告诉我你想做什么。说“怎么用”看例子。'
-        : '绑定成功。现在可以直接发文字。想接着电脑上的会话聊，请在工作台「项目与权限」中开启“允许查看历史会话”，保存后说“查看历史会话”。');
+        : '绑定成功。发“怎么用”查看试聊方法，或直接提问。试聊无需开启历史会话。');
     }
     if (user !== owner || !this.store.accept(m)) return;
     if (!raw) return reply('目前仅支持文字。');
     if (raw.length > 8000) return reply('这条消息过长，请拆成更短的文字。');
-    if (name==='帮助' && !arg) return reply(quickHelp);
+    if (name==='帮助' && !arg) return reply(this.work ? quickHelp(this.settings.localHistory) : this.pausedHint);
     switch (name) {
       case '/帮助': case '/help': return reply(HELP);
       case '/绑定': case '/pair': return reply('此私聊已绑定。');

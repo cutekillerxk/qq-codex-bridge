@@ -14,7 +14,15 @@ export type Spoken = {
   task?: string;
 };
 
-export const quickHelp = [
+const chatHelp = [
+  '直接发文字就能和 Codex 聊。等它回答后，接着提问就行。',
+  '第一次试用　电脑上打开「QQ 机器人 → 私聊绑定 → 查看试聊方法」，可以用内置示例试聊两轮。',
+  '看进度　“现在进度怎么样”或“查看结果”',
+  '从头聊　“新建一个会话”',
+  '想聊电脑上的旧对话？在「项目与权限」开启“允许查看历史会话”，选好范围并保存，再发“查看历史会话”。',
+].join('\n');
+
+const historyHelp = [
   '像平常聊天一样发消息就行。我会接着当前会话回答。',
   '找会话　“查看历史会话”“看看昨天的会话”“找论文相关的会话”',
   '先看看　说“看看第三个”，不会切换',
@@ -24,6 +32,8 @@ export const quickHelp = [
   '问进展　“上次聊到哪了”“现在进度怎么样”“查看结果”',
   '从头聊　“新建一个会话”',
 ].join('\n');
+
+export const quickHelp = (history: boolean) => history ? historyHelp : chatHelp;
 
 const digit='零一二三四五六七八九';
 function ordinal(raw:string) {

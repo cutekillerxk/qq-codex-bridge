@@ -49,6 +49,21 @@ function fixture(t: TestContext, options: Partial<Settings> = {}, source?: Engin
   return { bridge:()=>bridge,store,engine,rows,tasks,details,replies,send,pair,reopen,failSend:()=>{failNext=true;} };
 }
 
+test('新建后旧编号失效，按提示重新查列表可以选回原会话',async t=>{
+  const h=fixture(t);
+  await h.pair();
+  await h.send('查看历史会话');
+  await h.send('切换到第一个');
+  assert.match(await h.send('新建一个会话'),/旧会话保留.*查看历史会话/);
+  assert.match(await h.send('切换到第一个'),/没有有效的会话列表.*查看历史会话/);
+  assert.match(await h.send('这条不能发到别处'),/先选会话/);
+  assert.equal(h.tasks.length,0);
+  assert.match(await h.send('查看历史会话'),/测试会话 1/);
+  assert.match(await h.send('切换到第一个'),/已切换到[\s\S]*测试会话 1/);
+  await h.send('接着上一轮聊');
+  assert.deepEqual(h.tasks.map(task=>task.threadId),['id1']);
+});
+
 test('切换摘要未获 QQ 确认时，合并的任务或紧跟的正文都不发送',async t=>{
   for (const combined of [true,false]) {
     const h=fixture(t,{autoDesktop:true});await h.pair();

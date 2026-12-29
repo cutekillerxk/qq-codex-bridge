@@ -123,7 +123,7 @@ export async function verifyOnboarding(browser, root, files) {
     await shown('#qqTestNote','检查未通过');
     await click('#toast button');
     mock.probeOnly(true);
-    await click(test);
+    await click('#qqGuide [data-action="qqGuideTest"]');
     await shown('#modal','检查不会保存设置');
     await click('[data-action="okDialog"]');
     await shown('#qqTestNote','还未保存');
@@ -133,7 +133,7 @@ export async function verifyOnboarding(browser, root, files) {
     assert.equal(gateway.identify.length,0);
     assert.equal(mock.sent.length,0);
     mock.probeOnly(false);
-    await click(save);
+    await click('#qqGuide [data-action="qqGuideSave"]');
     await until(()=>gateway.identify.length===1);
     await shown('#qqGuideStatus','正在连接');
     await shown('.guideMenu [aria-current]','绑定验证');
@@ -178,9 +178,13 @@ export async function verifyOnboarding(browser, root, files) {
     await until(()=>mock.sent.length===1);
     assert.match(mock.sent[0].content,/绑定成功/);
     await shown('#qqGuideTitle','已绑定主人');
+    await shown('#qqGuidePractice','Q7-LANTERN');
+    assert.equal(await page.locator('#qqGuidePractice code').count(),2);
+    assert.ok(await page.locator(jump).isHidden());
     await present();
     await assert.rejects(service.dispatch('pair'),/已绑定/);
     await secret.fill('another-test-only');
+    assert.equal(await page.locator('#qqGuidePractice code').count(),0);
     assert.equal(await page.locator('#pairBox [data-action="unbind"]').count(),0);
     await click('[data-action="undo"]');
     await shown('#pairBox','已绑定主人');
@@ -201,7 +205,22 @@ export async function verifyOnboarding(browser, root, files) {
     gateway.send(c2c('help-after-restart','怎么用'));
     await until(()=>mock.sent.length===2);
     assert.match(mock.sent[1].content,/查看历史会话/);
+    assert.match(mock.sent[1].content,/查看试聊方法/);
     assert.ok(mock.sent.every(m=>m.route==='/v2/users/owner/messages'));
+    // A saved, disconnected bot should offer Connect, never Save or re-pair.
+    await click('#connection [data-action="toggle"]');
+    await shown('#net','QQ 未连接');
+    await step(5);
+    await click('#qqGuide [data-action="qqGuideConnect"]');
+    await until(()=>gateway.identify.length===4);
+    await shown('#qqGuideStatus','正在连接');
+    assert.ok(await page.locator('#qqGuideNext button').isDisabled());
+    gateway.ready();
+    await shown('#qqGuideTitle','工作台已经连上 QQ');
+    await click('#qqGuideNext button');
+    await shown('#qqGuideTitle','已绑定主人');
+    await present();
+    assert.equal(mock.sent.length,2);
     assert.deepEqual(errors,[]);
     console.log('首次安装闭环通过 · 隔离配置 / Windows 密钥保护 / 腾讯 SDK 本机网关 / 重连 / 配对 / 重启后私聊帮助');
   } finally {

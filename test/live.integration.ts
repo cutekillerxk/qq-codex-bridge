@@ -106,8 +106,15 @@ try {
   await push(c2c('detail', '/详情 1'));
   await expect('detail', new RegExp(marker), 35_000);
   await push(c2c('new', '/新建'));
-  await expect('new', /旧会话保留/);
-  await push(c2c('switch', '/切换 1'));
+  await expect('new', /旧会话保留.*查看历史会话/);
+  // A new conversation deliberately invalidates the previous QQ numbering.
+  // Exercise the recovery instructions before selecting the original thread.
+  await push(c2c('stale', '/切换 1'));
+  await expect('stale', /请先发 \/历史.*序号/);
+  assert.equal(threads.length,1);
+  await push(c2c('refresh', '查看历史会话'));
+  await expect('refresh', /1\. /,35_000);
+  await push(c2c('switch', '切换到第一个'));
   await expect('switch', new RegExp('已切换到[\\s\\S]*' + marker), 35_000);
   await push(c2c('resume', '不要读取任何文件或使用任何工具，只回复你上一轮从文件读到的呼号。'));
   await expect('resume', new RegExp(marker), 125_000);

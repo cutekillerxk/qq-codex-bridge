@@ -101,6 +101,10 @@ export class Work {
   }
   private get mode() { return this.viaDesktop ? 'Codex 桌面端原权限' : this.outside ? '仅对话' : this.settings.sandbox === 'read-only' ? '只读' : '允许工作区写入'; }
   private get intro() { return `项目 ${this.outside?.project ?? this.project} · ${this.mode}`; }
+  private get newThreadHint() {
+    return '\n下条消息将创建新的 Codex 会话。旧会话保留。' +
+      (this.settings.localHistory ? '要切回旧会话，先说“查看历史会话”，按新列表选择。' : '');
+  }
   get busy() { return !!this.active || this.switching || this.repairing || !!this.change; }
 
   snapshot() {
@@ -265,7 +269,7 @@ export class Work {
       return reply('快捷编号已过期，正文没有发送。请说“切换到第二个”等明确要求，或重新查看历史会话。');
     }
     if (!this.readingReply) this.sessions.dismissPick();
-    if (intent?.name==='/口语帮助') return reply(quickHelp);
+    if (intent?.name==='/口语帮助') return reply(quickHelp(this.settings.localHistory));
     return this.handle(intent?.name??name,intent?intent.arg??'':arg,raw,reply,intent,'qq');
   }
 
@@ -349,7 +353,7 @@ export class Work {
       return this.destination();
     };
     return project ? this.status(false,view) :
-      this.projectIntro({...view,selected:undefined})+'\n下条消息将创建新的 Codex 会话。旧会话保留。';
+      this.projectIntro({...view,selected:undefined})+this.newThreadHint;
   }
 
   // All QQ selection paths register their intent before the first asynchronous read.
@@ -552,7 +556,7 @@ export class Work {
         }
         this.target.newThread();
         this.clearDesktop();
-        if (!arg) return reply(this.intro + '\n下条消息将创建新的 Codex 会话。旧会话保留。');
+        if (!arg) return reply(this.intro + this.newThreadHint);
         break;
       case '/排队': case '/任务': case '/ask':
         if (!arg) return reply('请在指令后面写任务内容。');

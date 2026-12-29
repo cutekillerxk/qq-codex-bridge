@@ -4,7 +4,7 @@
 
 用手机 QQ 续聊 Codex 桌面会话
 
-**[↓ 下载 Windows x64 便携版 2.4.3](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.3/QQ-Codex-Bridge-2.4.3.zip)**
+**[↓ 下载 Windows x64 便携版 2.4.4](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.4/QQ-Codex-Bridge-2.4.4.zip)**
 
 [快速上手](#下载并打开工作台) · [配置机器人](docs/qq-bot-setup.md) · [桌面续聊](#桌面续聊)
 
@@ -28,15 +28,18 @@
 
 准备一台能运行 Codex CLI 的 Windows 电脑和手机 QQ。电脑不用登录 QQ，也不用租服务器。
 
-1. [下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.3/QQ-Codex-Bridge-2.4.3.zip)并[核对校验值](docs/开发与验收.md#校验下载)，右键选择 **全部提取**。便携包约 34 MB，未签名。
-2. 双击 `QQ Codex.exe` 打开工作台，点 **从零开始**。
-3. 在 [QQ 开放平台](https://q.qq.com/#/apps) 创建机器人。已有机器人可跳过这一步。
-4. [获取凭据](docs/qq-bot-setup.md#3-获取凭据)，在工作台填入 AppID 和 AppSecret。选 **WebSocket**，点 **测试 QQ 凭据**，通过后点 **保存更改**。
-5. 打开[机器人私聊](docs/qq-bot-setup.md#手机上找到机器人)。等工作台显示「QQ 已连接」，把「私聊绑定」里的整行指令发过去。
+[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.4/QQ-Codex-Bridge-2.4.4.zip)（未签名）→ [核对校验值](docs/开发与验收.md#校验下载) → 右键 **全部提取**。打开里面的 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`，点 **从零开始**。
 
-绑定后试发 `怎么用`。**不要把 AppSecret 发到 QQ。**
+**[第一次用 QQ 机器人，跟着六步图解操作](docs/qq-bot-setup.md)** · [已有机器人，从第 3 步开始](docs/qq-bot-setup.md#3-获取凭据)
 
-[六步图解](docs/qq-bot-setup.md) · [收不到回复](#常见问题) · [旧版升级](#升级和本机数据)
+1. [注册平台](docs/qq-bot-setup.md#1-注册平台)　电脑打开 [QQ 开放平台](https://q.qq.com/#/apps)，手机 QQ 扫码登录。
+2. [创建机器人](docs/qq-bot-setup.md#2-创建机器人)　在「我的机器人」点 **＋ 创建机器人**。AI 服务可选「稍后连接」。
+3. [获取凭据](docs/qq-bot-setup.md#3-获取凭据)　把 AppID 和 AppSecret 填进工作台。**不要把密钥发到 QQ。**
+4. [设置私聊](docs/qq-bot-setup.md#4-设置私聊)　网页确认 **WebSocket**，手机打开机器人的私聊窗口。
+5. [连接工作台](docs/qq-bot-setup.md#5-连接工作台)　点 **测试 QQ 凭据**，通过后点 **保存更改**，等到「QQ 已连接」。
+6. [绑定验证](docs/qq-bot-setup.md#6-绑定验证)　把「私聊绑定」里的整行指令发给自己的机器人。收到「绑定成功」再发 `怎么用`。
+
+[试聊两轮](docs/qq-bot-setup.md#试聊两轮) · [收不到回复](docs/qq-bot-setup.md#卡住了怎么查) · [旧版升级](#升级和本机数据)
 
 ## 桌面续聊
 
@@ -96,7 +99,7 @@
 
 等任务结束，**从系统托盘退出旧版**，将新版完整解压到新文件夹。沿用同一 Windows 用户、机器人和接入环境，配置与绑定会保留。数据默认放在 `%LOCALAPPDATA%\QQCodexBridge`。
 
-[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.3) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.3/QQ-Codex-Bridge-2.4.3-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.3/SHA256SUMS.txt)
+[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.4) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.4/QQ-Codex-Bridge-2.4.4-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.4/SHA256SUMS.txt)
 
 ---
 

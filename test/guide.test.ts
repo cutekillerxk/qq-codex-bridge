@@ -42,7 +42,10 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   const headings = [...setup.matchAll(/^## (\d) (\S+)$/gm)].map(m => m[1] + '-' + m[2]);
   assert.equal(headings.length, 6);
   assert.deepEqual(headings, [...web.matchAll(/name:'([^']+)', where:/g)].map((m,i) => (i+1)+'-'+m[1]));
-  for (const id of headings) assert.ok(setup.includes('](#'+id+')'), id);
+  for (const id of headings) {
+    assert.ok(setup.includes('](#'+id+')'), id);
+    assert.ok(guide.includes('](docs/qq-bot-setup.md#'+id+')'), id);
+  }
   assert.ok(guide.includes('](docs/qq-bot-setup.md)'));
   const urls = [
     'https://q.qq.com/#/apps',
@@ -53,7 +56,7 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   assert.deepEqual([...web.matchAll(/'https:\/\/[^']+'/g)].map(m=>m[0].slice(1,-1)), urls);
   for (const url of urls) assert.ok(native.includes('return "'+url+'";'), url);
   assert.equal(pairing.length, 3);
-  for (const text of pairing.slice(0,2)) assert.ok(web.includes(text), text);
+  for (const text of pairing) assert.ok(web.includes(text), text);
 });
 
 test('首页下载、升级和校验教程指向本版的三份附件', () => {
@@ -67,6 +70,9 @@ test('首页下载、升级和校验教程指向本版的三份附件', () => {
   }
   const links = [...guide.matchAll(/\]\(([^)]+\/releases\/download\/[^)]+)\)/g)].map(m => m[1]);
   assert.deepEqual(new Set(links), urls);
+  const tutorialLinks = [...setup.matchAll(/\]\(([^)]+\/releases\/download\/[^)]+)\)/g)].map(m => m[1]);
+  assert.deepEqual(new Set(tutorialLinks), new Set([names[0],names[2]].map(name => repo + 'download/v' + VERSION + '/' + name)));
+  assert.ok(setup.includes('`'+names[0]+'`'));
 });
 
 test('首页续聊、日常用语表和排错中的私聊例句能在本机识别', () => {
@@ -124,8 +130,12 @@ test('新手教程从空白绑定到只读示例，再按原文搜索、预览�
     await bridge.handle({id:String(++seq), time:Date.now(), kind:'c2c', sender:'demo-owner', text});
     return reply;
   };
-  assert.match(await send('/绑定 ' + bridge.issuePairCode()), /绑定成功/);
-  assert.match(await send(help), /查看历史会话/);
+  assert.match(await send(help), /整行指令.*不要发送 AppSecret/);
+  assert.match(await send('/绑定 ' + bridge.issuePairCode()), /绑定成功.*怎么用/);
+  const firstHelp=await send(help);
+  assert.match(firstHelp, /查看试聊方法[\s\S]*开启[\s\S]*查看历史会话/);
+  assert.doesNotMatch(firstHelp, /切换到第三个/);
+  assert.equal(await send('帮助'),firstHelp);
   assert.equal(local.length, 0);
   assert.match(await send(read), /Q7-LANTERN/);
   assert.match(await send(recall), /Q7-LANTERN/);
@@ -135,6 +145,7 @@ test('新手教程从空白绑定到只读示例，再按原文搜索、预览�
 
   await bridge.close();
   bridge = new Bridge({...settings, localHistory:true, historyScope:'projects', autoDesktop:true}, store, engine, deliver);
+  assert.match(await send(help), /切换到第三个/);
   assert.match(await send(find), /代号练习/);
   assert.match(await send(preview), /仅预览，未切换/);
   assert.equal(bridge.work?.snapshot().selected?.id, 'sample');
