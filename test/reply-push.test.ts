@@ -26,7 +26,7 @@ function fixture(t:TestContext) {
   const sent:string[]=[];
   const logs:string[]=[];
   let encrypted='';
-  const effects:{beforeRead?:(full:number)=>Promise<void>;afterPost?:()=>void}={};
+  const effects:{beforeRead?:(full:number)=>Promise<void>;afterPost?:()=>void|Promise<void>}={};
   const read=async(cwd:string,id:string,full=0)=>{
     assert.equal(cwd,sampleDir);
     reads.push(id);
@@ -37,7 +37,7 @@ function fixture(t:TestContext) {
     const p=new ReplyPush(settings,store,work,read,{
       send:async (to,who,text)=>{
         assert.equal(to,sender);assert.equal(who,owner);
-        sent.push(text);effects.afterPost?.();
+        sent.push(text);await effects.afterPost?.();
       },
       changed(){},log:text=>logs.push(text),
     },{spacingMs:0,intervalMs:0,protect:(text)=>{encrypted=text;return 'opaque';},reveal:()=>encrypted});
@@ -169,6 +169,102 @@ test('切换、暂停恢复或重新连接时仅接收之后的新回复，长�
   bodies.unshift(turn('long','松'.repeat(1200)));await p.poll();
   assert.equal(sent.length,1);assert.match(sent[0],/1\/2/);
   await p.poll();assert.equal(sent.length,1);
+});
+
+test('甲的发送回执未到时先跟随乙，乙的首条新回复不丢失，同一时刻只发送一条',async t=>{
+  const {p,bodies,sent,select,effects}=fixture(t);
+  const slow=Promise.withResolvers<void>(),started=Promise.withResolvers<void>();
+  p.ownerMessage(base);await p.poll();
+  effects.afterPost=async()=>{
+    if(sent.length===1){started.resolve();await slow.promise;}
+  };
+  bodies.unshift(turn('a1','甲'.repeat(1000)));
+  const first=p.poll();await started.promise;
+  select('b');bodies.splice(0,bodies.length,turn('old-b'));
+  const adoption=p.poll();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  const state=p.status().state;
+  bodies.unshift(turn('b1','乙的第一条回复'));
+  const second=p.poll();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  const pending=sent.length;
+  slow.resolve();
+  await Promise.all([first,adoption,second]);await p.poll();await p.poll();
+  assert.equal(pending,1);
+  assert.equal(sent.length,2);
+  assert.match(sent[0],/1\/2\n甲/);
+  assert.match(sent[1],/桌面新回复\n乙的第一条回复$/);
+  assert.equal(state,'ready');
+});
+
+test('等甲回执时，乙的待发回复在切回甲、暂停、断线或撤回后不会发出',async t=>{
+  for (const mode of ['back','pause','offline','undo']) {
+    const {p,bodies,sent,select,effects,logs}=fixture(t);
+    const slow=Promise.withResolvers<void>(),started=Promise.withResolvers<void>();
+    p.ownerMessage(base);await p.poll();
+    effects.afterPost=async()=>{
+      if (sent.length===1) {
+        started.resolve();await slow.promise;
+        throw Error('old acknowledgement failed');
+      }
+    };
+    bodies.unshift(turn('a1'));
+    const first=p.poll();await started.promise;
+    select('b');bodies.splice(0,bodies.length,turn('old-b'));
+    const adoption=p.poll();
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    bodies.unshift(turn('b1'));
+    const queued=p.poll();
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    if (mode==='back') {select('a');bodies.splice(0,bodies.length,turn('a1'));}
+    if (mode==='pause') p.ownerMessage(base,'pause');
+    if (mode==='offline') p.connection(false);
+    if (mode==='undo') bodies.shift();
+    const current=p.poll();
+    slow.resolve();await Promise.all([first,adoption,queued,current]);
+    if (mode==='pause') p.ownerMessage(base,'resume');
+    if (mode==='offline') p.connection(true);
+    await p.poll();
+    bodies.unshift(turn('next'));await p.poll();await p.poll();
+    assert.deepEqual(sent.map(s=>s.split(' ').at(-1)),['a1','next'],mode);
+    assert.ok(!logs.some(l=>l.includes('回执不明')),mode);
+    assert.equal(p.status().state,'ready',mode);
+  }
+});
+
+test('切换后迟到的旧读取失败不重置新会话，快速往返时也按每次选择隔离',async t=>{
+  for (const back of [false,true]) {
+    const {p,bodies,sent,select,effects,logs}=fixture(t);
+    const blocked=Promise.withResolvers<void>(),started=Promise.withResolvers<void>();
+    p.ownerMessage(base);await p.poll();
+    effects.beforeRead=async full=>{
+      if (!full) return;
+      effects.beforeRead=undefined;started.resolve();await blocked.promise;
+      throw Error('stale read');
+    };
+    bodies.unshift(turn('first'));
+    const first=p.poll();await started.promise;
+    select('b');if(back)select('a');
+    bodies.splice(0,bodies.length,turn('previous'));
+    const adoption=p.poll();await new Promise<void>(resolve=>setImmediate(resolve));
+    blocked.resolve();await Promise.all([first,adoption]);
+    bodies.unshift(turn('fresh'));await p.poll();await p.poll();
+    assert.deepEqual(sent,['Codex · 桌面新回复\n答复 fresh']);
+    assert.ok(!logs.some(l=>l.includes('正在重试')));
+    assert.equal(p.status().state,'ready');
+  }
+});
+
+test('切换后立刻从 QQ 续聊时先记录历史，任务结束后只推送同期新增的桌面答复',async t=>{
+  const {p,work,bodies,sent,select}=fixture(t);
+  p.ownerMessage(base);await p.poll();
+  select('b');work.busy=true;
+  bodies.splice(0,bodies.length,turn('old-b'));await p.poll();
+  bodies.unshift(turn('qq'),turn('desktop'));await p.poll();
+  assert.equal(sent.length,0);
+  p.record('b','turn','qq');work.busy=false;
+  await p.poll();await p.poll();
+  assert.deepEqual(sent,['Codex · 桌面新回复\n答复 desktop']);
 });
 
 test('回执丢失时不重试，下一轮仍能正常推送，不外发调试信息',async t=>{

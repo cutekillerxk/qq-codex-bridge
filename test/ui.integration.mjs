@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.6',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.7',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,

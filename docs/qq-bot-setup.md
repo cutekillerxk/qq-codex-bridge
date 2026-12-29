@@ -2,7 +2,7 @@
 
 电脑上已经能用 Codex，就准备好手机 QQ。浏览器用来创建机器人，工作台负责收发，手机用来扫码和聊天。全程用同一个 QQ，个人试用无需建群、公开上架或租服务器。
 
-**[下载 Windows x64 便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6.zip)** · [QQ 开放平台](https://q.qq.com/#/apps) · [管理已有机器人](https://q.qq.com/#/app/bot) · [收不到回复](#卡住了怎么查)
+**[下载 Windows x64 便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7.zip)** · [QQ 开放平台](https://q.qq.com/#/apps) · [管理已有机器人](https://q.qq.com/#/app/bot) · [收不到回复](#卡住了怎么查)
 
 | 你已经做到哪里 | 接着看 |
 | --- | --- |
@@ -13,7 +13,7 @@
 
 ## 先打开工作台
 
-1. 下载 `QQ-Codex-Bridge-2.4.6.zip`，另存同一版本的[校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/SHA256SUMS.txt)。便携包未签名，请先[核对来源和校验值](开发与验收.md#校验下载)。
+1. 下载 `QQ-Codex-Bridge-2.4.7.zip`，另存同一版本的[校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/SHA256SUMS.txt)。便携包未签名，请先[核对来源和校验值](开发与验收.md#校验下载)。
 2. 右键 ZIP → **全部提取**。打开解压后的文件夹，再进里面的 `QQ-Codex-Bridge`，双击 **QQ Codex.exe**。看不到 `.exe` 时，找类型为「应用程序」的 **QQ Codex**。保留同目录的文件。
 3. 左边选 **QQ 机器人**，点 **从零开始**。已打开过教程，点 **配置教程** 就能再看。下面六步与应用内编号相同，点左侧步骤可以跳转，翻页不会保存或发消息。
 

@@ -4,7 +4,9 @@
 
 手机提问，电脑接着聊。桌面端答完，QQ 自动收到新回复。
 
-**[↓ 下载 Windows x64 便携版 2.4.6](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6.zip)**
+**[↓ 下载 Windows x64 便携版 2.4.7](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7.zip)**
+
+修复了切换会话后第一条桌面答复偶尔漏推的问题。 [更新日志](CHANGELOG.md)
 
 [配置 QQ 机器人](docs/qq-bot-setup.md) · [原会话双向同步](#桌面续聊) · [开启自动推送](#自动推送)
 
@@ -28,7 +30,7 @@
 
 准备一台能运行 Codex CLI 的 Windows 电脑和手机 QQ。电脑不用登录 QQ，也不用租服务器。
 
-[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6.zip)（未签名）→ [核对校验值](docs/开发与验收.md#校验下载) → 右键 **全部提取**。打开里面的 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`，点 **从零开始**。
+[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7.zip)（未签名）→ [核对校验值](docs/开发与验收.md#校验下载) → 右键 **全部提取**。打开里面的 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`，点 **从零开始**。
 
 **[第一次用 QQ 机器人，跟着六步图解操作](docs/qq-bot-setup.md)** · [已有机器人，从第 3 步开始](docs/qq-bot-setup.md#3-获取凭据)
 
@@ -55,7 +57,7 @@
 
 在 **Codex → QQ 私聊推送** 打开「自动推送当前会话的新回复」并保存。首次在已绑定的私聊发 `推送状态`。工作台显示 **推送中** 后，桌面端答完，QQ 会收到 **Codex · 桌面新回复**。
 
-- **只跟随「QQ 当前」**。切换会话后跟着切换，预览其他会话不会改变目标。
+- **只跟随「QQ 当前」**。切换后立即关注新会话，预览其他会话不会改变推送目标。
 - **只发最终答复**。QQ 已回复的轮次不会再推一次。发 `暂停推送` 或 `恢复推送` 随时控制。
 - **默认关闭**。重启后自动恢复已开启的推送，不补发离线期间的记录。漏看的答复可以发 `查看结果` 回看。
 
@@ -110,7 +112,9 @@
 
 等任务结束，**从系统托盘退出旧版**，将新版完整解压到新文件夹。沿用同一 Windows 用户、机器人和接入环境，配置与绑定会保留。数据默认放在 `%LOCALAPPDATA%\QQCodexBridge`。
 
-[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.6) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/SHA256SUMS.txt)
+已在上一版开启推送的用户，升级后无需重新绑定。等工作台显示「QQ 已连接」，在机器人私聊发 `推送状态` 即可确认。
+
+[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.7) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/QQ-Codex-Bridge-2.4.7-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.7/SHA256SUMS.txt)
 
 ---
 

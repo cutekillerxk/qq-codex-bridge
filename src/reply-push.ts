@@ -10,6 +10,7 @@ type Target={id:string;cwd:string;revision:number};
 type Origin=(thread:string,kind:'turn'|'client',id:string)=>void;
 type Watch=Target & {
   previous?:Map<string,boolean>;
+  polling?:Promise<void>;
   newest:number;
   owner:string;
   sender:string;
@@ -42,7 +43,7 @@ export class ReplyPush {
   private sender?:string;
   private watch?:Watch;
   private timer?:NodeJS.Timeout;
-  private polling?:Promise<void>;
+  private sending?:Promise<void>;
   private abort=new AbortController();
   private origins=new Set<string>();
   private lastSend=0;
@@ -168,21 +169,31 @@ export class ReplyPush {
     if (text) this.channel.log(text,true);
     else this.channel.changed();
   }
-  poll() {
-    if (this.polling) return this.polling;
-    const tick=this.check().catch(()=>{
-      if (this.live && this.allowed && !this.paused && this.watch) {
+  poll():Promise<void> {
+    let w:Watch|undefined;
+    try { w=this.followSelection(); }
+    catch {
+      this.clearWatch();
+      this.report('当前会话暂时无法核对，正在重试。');
+      return Promise.resolve();
+    }
+    if (!w) return Promise.resolve();
+    // Only readers of the same selection share a poll. A pending QQ receipt
+    // or a slow read from the previous selection must not delay this baseline.
+    if (w.polling) return w.polling;
+    const tick=this.check(w).catch(()=>{
+      if (this.watch===w && this.live && this.allowed && !this.paused) {
         // On loss of access we must establish a fresh baseline before sending.
         // A reappearing archive or an account change does not replay history.
-        this.watch.previous=undefined;
+        w.previous=undefined;
         this.report('当前会话暂时无法核对，正在重试。');
       }
-    }).finally(()=>{ if(this.polling===tick)this.polling=undefined; });
-    this.polling=tick;
+    }).finally(()=>{ if(w.polling===tick)w.polling=undefined; });
+    w.polling=tick;
     return tick;
   }
 
-  private async check() {
+  private followSelection() {
     const sender=this.sender;
     if (!this.allowed || !this.live || this.paused || !sender) return;
     const target=this.work.pushTarget();
@@ -191,15 +202,20 @@ export class ReplyPush {
       if (this.watch) this.clearWatch();
       return;
     }
-    if (!this.watch || !this.matches(this.watch,target) || this.watch.owner!==owner) {
+    if (!this.watch || !this.matches(this.watch,target) || this.watch.owner!==owner || this.watch.sender!==sender) {
       this.clearWatch();
       this.watch={...target,owner,sender,newest:0};
     }
-    const w=this.watch;
-    if (this.work.busy) return;
+    return this.watch;
+  }
+
+  private async check(w:Watch) {
+    // While a QQ job is running we may establish the initial header snapshot.
+    // Never consume a later change until its QQ origin has been recorded.
+    if (w.previous && this.work.busy) return;
     if (!samePath(realpathSync.native(w.cwd),w.cwd)) throw Error('directory moved');
     const headers=await this.read(w.cwd,w.id);
-    if (!this.current(w) || this.work.busy) return;
+    if (!this.current(w) || w.previous && this.work.busy) return;
     if (this.issue==='当前会话暂时无法核对，正在重试。') this.report('');
     const previous=w.previous;
     const remember=()=>{
@@ -238,16 +254,21 @@ export class ReplyPush {
       if (!turn || !this.current(w) || this.work.busy) return;
       const fromQQ=this.origins.has(sourceKey(w.id,'turn',turn.id)) ||
         turn.clientIds?.some(id=>this.origins.has(sourceKey(w.id,'client',id)));
-      const body=clean(turn.answer||'',[this.settings.secret,this.settings.appId,sender]);
-      if (!fromQQ && body && this.store.claimPush(w.owner,w.id,turn.id)) {
-        await this.post(w,turn.id,body);
-      }
+      const body=clean(turn.answer||'',[this.settings.secret,this.settings.appId,w.sender]);
+      if (!fromQQ && body) await this.post(w,turn.id,body);
     }
     if (this.current(w)) remember();
   }
 
   private async post(w:Watch,turnId:string,body:string) {
     const signal=this.abort.signal;
+    // Polls may overlap across selections, but proactive QQ POSTs never do.
+    // Re-check the destination after a pending send, including A -> B -> A.
+    const earlier=this.sending;
+    if (earlier) {
+      await earlier.catch(()=>{});
+      if (signal.aborted || !this.current(w)) return;
+    }
     const parts=pages(body,850);
     for (const [index,part] of parts.entries()) {
       const wait=this.lastSend+(this.options.spacingMs??3200)-Date.now();
@@ -255,16 +276,20 @@ export class ReplyPush {
       if (signal.aborted || !this.current(w)) return;
       // A long message can span several intervals. Stop immediately on an
       // archive, account change, or a new QQ selection between parts.
-      if (wait>0 || index>0) {
+      if (earlier || wait>0 || index>0) {
         if (!samePath(realpathSync.native(w.cwd),w.cwd)) throw Error('directory moved');
         const latest=await this.read(w.cwd,w.id);
         if (signal.aborted || !this.current(w) ||
             !latest.some(t=>t.id===turnId && t.status==='completed')) return;
       }
       const label='Codex · 桌面新回复'+(parts.length>1?' '+(index+1)+'/'+parts.length:'');
+      if (!index && !this.store.claimPush(w.owner,w.id,turnId)) return;
       this.lastSend=Date.now();
       try {
-        await this.channel.send(w.sender,w.owner,label+'\n'+part);
+        const sending=this.channel.send(w.sender,w.owner,label+'\n'+part);
+        this.sending=sending;
+        try { await sending; }
+        finally { if (this.sending===sending) this.sending=undefined; }
         if (!this.current(w)) return;
         this.lastAccepted=Date.now();
         this.report('');
