@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {privateMarker,sourcePathOK} from '../scripts/check-source.ts';
+import {readFileSync} from 'node:fs';
+import {privateMarker,screenshotOK,sourcePathOK} from '../scripts/check-source.ts';
 
 test('发布清单仅允许源码、文档和指定的示例图，不包含配置和本地会话',()=>{
   for (const name of ['LICENSE','.gitignore','docs/配置与排错.md','docs/images/chats.png','docs/images/first-connect.png', 'docs/images/first-pair.png','docs/images/first-practice.png','src/qq.ts','settings.example.json',
@@ -10,6 +11,21 @@ test('发布清单仅允许源码、文档和指定的示例图，不包含配�
   for (const name of ['../src/qq.ts','settings.json','src/../settings.json','src/host.ts','src/games/table.ts',
     'docs/images/my-qq.png','docs/images/my-qq.svg','docs/images/first-my-qq.png','docs/images/qq-history-raw.png','auth.json','src/demo.local.ts','local/key.pem','state.sqlite','secret.dpapi',
     'dist/bridge.zip','src\\injected.ts','web/app.js:secret','.git/config']) assert.equal(sourcePathOK(name),false,name);
+});
+
+test('截图隐私检查拒绝文本、EXIF、截断和附在 PNG 末尾的数据',()=>{
+  const image=readFileSync(new URL('../docs/images/first-pair.png',import.meta.url));
+  assert.ok(screenshotOK(image));
+  for (const type of ['tEXt','iTXt','zTXt','eXIf','iCCP','tIME']) {
+    const chunk=Buffer.alloc(16);
+    chunk.writeUInt32BE(4);
+    chunk.write(type,4);
+    chunk.write('demo',8);
+    assert.equal(screenshotOK(Buffer.concat([image.subarray(0,33),chunk,image.subarray(33)])),false,type);
+  }
+  assert.equal(screenshotOK(image.subarray(0,8)),false);
+  assert.equal(screenshotOK(image.subarray(0,-1)),false);
+  assert.equal(screenshotOK(Buffer.concat([image,Buffer.from('demo')])),false);
 });
 
 test('源码检查对疑似隐私仅报告类型，不能把凭据原文输出到日志',()=>{

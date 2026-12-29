@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("QQ Codex")]
 [assembly: AssemblyProduct("QQ Codex")]
 [assembly: AssemblyDescription("QQ 与本机 Codex 的个人会话工作台")]
-[assembly: AssemblyVersion("2.4.4.0")]
-[assembly: AssemblyFileVersion("2.4.4.0")]
+[assembly: AssemblyVersion("2.4.5.0")]
+[assembly: AssemblyFileVersion("2.4.5.0")]
 
 internal static class Program {
     [STAThread]

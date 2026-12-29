@@ -73,7 +73,7 @@ function testRepository(t:TestContext) {
   const git=(...args:string[])=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.org',
     '-c','core.hooksPath='+join(cwd,'no-hooks'),...args],{cwd,env,windowsHide:true,stdio:'pipe'});
   git('init','--quiet');
-  const save=(name:string,body:string,msg:string)=>{
+  const save=(name:string,body:string|Buffer,msg:string)=>{
     writeFileSync(join(cwd,name),body,'utf8');
     git('add','--',name);
     git('commit','-qm',msg);
@@ -109,6 +109,17 @@ test('历史检查发现已经从最新提交移除的模拟凭据，诊断不�
   assert.throws(()=>checkHistory(repo.cwd),(err:Error)=>err.message.includes('凭据')&&!err.message.includes(dummy));
 });
 
+test('历史检查拒绝先提交后替换的带附加数据截图，不输出附加内容',{skip:!gitAvailable},t=>{
+  const repo=testRepository(t);
+  const name='docs/images/first-pair.png';
+  mkdirSync(join(repo.cwd,'docs/images'),{recursive:true});
+  const clean=readFileSync(join(root,name));
+  const marker='private-fixture-data';
+  repo.save(name,Buffer.concat([clean,Buffer.from(marker)]),'old screenshot');
+  repo.save(name,clean,'replace screenshot');
+  assert.throws(()=>checkHistory(repo.cwd),(err:Error)=>err.message.includes('图片附加数据')&&!err.message.includes(marker));
+});
+
 test('历史检查覆盖提交说明，拒绝曾经提交过的本地配置',{skip:!gitAvailable},t=>{
   const one=testRepository(t);
   one.save('README.md','hello','sk-'+'s'.repeat(45));
@@ -127,6 +138,9 @@ test('发行说明引用本版更新日志、固定标签下的教程和全部�
   const changes=read('CHANGELOG.md').replaceAll('\r\n','\n').split(/^## /m)[1].trim();
   assert.ok(changes.startsWith(version+'\n'));
   assert.equal(note.split('## 这次更新\n\n')[1].split('\n\n## 首次使用')[0],changes.slice(version.length).trim());
+  const setup=note.split('## 首次使用\n\n')[1].split('\n\n## 使用与升级')[0];
+  assert.match(setup,/设置 AI 服务.*查看手动连接参数.*机器人已成功创建.*不要把密钥发到 QQ/);
+  assert.match(setup,/测试 QQ 凭据.*保存更改.*QQ 已连接.*私聊绑定.*绑定成功.*怎么用/);
   for (const file of [portable,source,'SHA256SUMS.txt']) assert.ok(note.includes('/releases/download/v'+version+'/'+file+')'));
   for (const file of ['docs/qq-bot-setup.md','README.md#升级和本机数据','docs/开发与验收.md#校验下载']) {
     assert.ok(note.includes('/blob/v'+version+'/'+file+')'));

@@ -1,6 +1,6 @@
 {
   "name": "qq-codex-bridge",
-  "version": "2.4.4",
+  "version": "2.4.5",
   "private": true,
   "license": "MIT",
   "description": "通过 QQ 私聊查看、切换并接续本机 Codex 会话",

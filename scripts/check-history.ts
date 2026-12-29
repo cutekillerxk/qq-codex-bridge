@@ -2,7 +2,7 @@
  * Never print a matching path, commit message, email or file contents. */
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { privateMarker, sourcePathOK } from './check-source.ts';
+import { privateMarker, screenshotOK, sourcePathOK } from './check-source.ts';
 
 type GitObject = { id: string; kind: 'blob'|'commit'; length: number };
 
@@ -49,8 +49,9 @@ export function checkHistory(root: string) {
       const text = raw.toString('utf8');
       const marker = privateMarker(text);
       if (marker) throw Error('历史 '+kind+' '+id.slice(0,10)+' 包含疑似'+marker+'。未回显内容');
-      if (kind==='blob' && !raw.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')) &&
-          (text.includes('\0') || !Buffer.from(text).equals(raw))) throw Error('请复核二进制历史对象 '+id.slice(0,10));
+      if (kind==='blob' && (text.includes('\0') || !Buffer.from(text).equals(raw)) && !screenshotOK(raw)) {
+        throw Error('请复核二进制历史对象或图片附加数据 '+id.slice(0,10));
+      }
       if (kind==='commit') {
         commits++;
         for (const match of text.split('\n\n',1)[0].matchAll(/^(?:author|committer) .*? <([^>\n]+)>/gm)) {

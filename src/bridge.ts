@@ -122,7 +122,7 @@ export class Bridge {
       }
       if (!this.rate.ok('pair', 12, 60_000) || !this.store.accept(m)) return;
       if (!this.pairing || Date.now() >= this.pairing.expires || !matchPair(arg, this.pairing.value)) {
-        return reply('配对码不正确或已过期，请在电脑的「QQ 机器人」里刷新配对码。');
+        return reply('配对码不正确或已过期。打开电脑的「QQ 机器人 → 私聊绑定」，有旧码点「刷新配对码」，没有码点「生成配对码」。只在这里发送最新的整行指令，不要发送 AppSecret。');
       }
       this.store.put('owner', user);
       this.pairing = undefined;

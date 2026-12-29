@@ -59,6 +59,40 @@ test('六步教程与工作台的步骤、官网入口和已验收的私聊示�
   for (const text of pairing) assert.ok(web.includes(text), text);
 });
 
+test('首次创建的手动连接入口和已有机器人的凭据入口分开说明', () => {
+  const web = readDoc('web/qq-guide.js');
+  const start = setup.split('## 2 创建机器人')[1].split('## 4 设置私聊')[0];
+  const steps = web.split("name:'创建机器人'")[1].split("name:'设置私聊'")[0];
+  for (const doc of [guide, start, steps]) {
+    assert.ok(doc.includes('查看手动连接参数'));
+    assert.ok(doc.indexOf('设置 AI 服务') >= 0 && doc.indexOf('设置 AI 服务') < doc.indexOf('查看手动连接参数'));
+  }
+  for (const doc of [start, steps]) {
+    assert.ok(doc.includes('机器人资料不符合平台规范'));
+    assert.match(doc, /官方机器人小助手.*可选|官方机器人小助手.*按需/);
+    assert.match(doc, /查看手动连接参数[\s\S]*收起[\s\S]*再向下滚/);
+    assert.ok(doc.indexOf('开发设置 → AppID 接入凭证') > doc.indexOf('查看手动连接参数'));
+  }
+});
+
+test('新号能从创建通知找到私聊，区分连接、绑定和试聊', () => {
+  const web = readDoc('web/qq-guide.js');
+  const privateGuide = setup.split('\n## 4 设置私聊\n')[1].split('\n## 5 连接工作台\n')[0];
+  const privateStep = web.split("name:'设置私聊'")[1].split("name:'连接工作台'")[0];
+  for (const doc of [privateGuide, privateStep]) {
+    const notice = doc.indexOf('机器人已成功创建');
+    assert.ok(notice >= 0 && notice < doc.indexOf('事件订阅与回调地址'));
+    assert.match(doc, /浏览器.*旧号/);
+    assert.ok(doc.includes('去机器人管理页'));
+    assert.ok(doc.includes('名片码'));
+  }
+  for (const doc of [setup, web]) {
+    assert.match(doc, /检查通过.*知道了/);
+    assert.match(doc, /12 位配对码/);
+    assert.ok(doc.includes('绑定成功'));
+  }
+});
+
 test('首页下载、升级和校验教程指向本版的三份附件', () => {
   const repo = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/';
   const names = ['QQ-Codex-Bridge-' + VERSION + '.zip', 'QQ-Codex-Bridge-' + VERSION + '-source.zip', 'SHA256SUMS.txt'];
@@ -137,8 +171,8 @@ test('新手教程从空白绑定到只读示例，再按原文搜索、预览�
   assert.doesNotMatch(firstHelp, /切换到第三个/);
   assert.equal(await send('帮助'),firstHelp);
   assert.equal(local.length, 0);
-  assert.match(await send(read), /Q7-LANTERN/);
-  assert.match(await send(recall), /Q7-LANTERN/);
+  assert.match(await send(read), /^#1 完成 · [^\n]+\n+Q7-LANTERN$/);
+  assert.match(await send(recall), /^#2 完成 · [^\n]+\n+Q7-LANTERN$/);
   assert.deepEqual(local.map(x => [x.cwd,x.sandbox,x.threadId]), [
     [sampleDir,'read-only',undefined], [sampleDir,'read-only','sample'],
   ]);

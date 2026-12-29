@@ -37,6 +37,32 @@ const checks: [string, RegExp][] = [
 export function privateMarker(text:string) {
   return checks.find(([,rx])=>rx.test(text))?.[0];
 }
+
+const pngSignature = Buffer.from('89504e470d0a1a0a','hex');
+// Check the container only. Review visible text and identifiers separately.
+// Our screenshot exporter needs no comments, EXIF, profiles or trailing data.
+export function screenshotOK(data:Buffer) {
+  if (!data.subarray(0,8).equals(pngSignature)) return false;
+  let hasPixels=false;
+  for (let offset=8; offset+12<=data.length;) {
+    const length=data.readUInt32BE(offset);
+    const type=data.toString('latin1',offset+4,offset+8);
+    const next=offset+12+length;
+    if (next>data.length) return false;
+    if (offset===8) {
+      if (type!=='IHDR' || length!==13) return false;
+    } else if (type==='IDAT') {
+      if (length) hasPixels=true;
+    } else if (type==='IEND') {
+      return hasPixels && length===0 && next===data.length;
+    } else if (type!=='PLTE' && type!=='tRNS') {
+      return false;
+    }
+    offset=next;
+  }
+  return false;
+}
+
 function git(...args:string[]) {
   return execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024});
 }
@@ -85,7 +111,7 @@ export function checkSource(fromIndex=false) {
       data=readFileSync(full);
     }
     if (name.endsWith('.png')) {
-      if (!data.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))) errors.push('PNG 格式错误 '+name);
+      if (!screenshotOK(data)) errors.push('PNG 结构异常或含附加数据，请复核并清除元数据 '+name);
       continue;
     }
     const text=data.toString('utf8');

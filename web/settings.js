@@ -41,7 +41,7 @@ function secretHint() {
   return config.hasSecret && draft.appId.trim()!==config.appId?'新 AppID 需重新填写密钥':'请输入密钥';
 }
 function secretHelp() {
-  return canReuseSecret()?'更换密钥时再填写，原值不会回显。':'仅保存在当前 Windows 用户下。';
+  return canReuseSecret()?'更换密钥时再填写，原值不会回显。':'只填在这里，别发到 QQ。仅保存在当前 Windows 用户下。';
 }
 function secretField(key,title) {
   const has=config.hasSecret;
@@ -155,7 +155,7 @@ function connectionLabel() {
 function qqSettings() {
   const web = draft.transport==='webhook';
   return '<div id="setupGuide" aria-live="polite">'+setupGuide()+'</div>'+panel('QQ 连接','robot',`${qqTutorial.body()}<div class="formGrid">
-    ${inputField('appId','AppID',{hint:'机器人数字 ID',help:'在 QQ 开放平台的开发设置中获取。'})}
+    ${inputField('appId','AppID',{hint:'机器人数字 ID',help:'创建页底部点「查看手动连接参数」，或打开「开发设置」。'})}
     ${secretField('secret','AppSecret')}
     ${selectField('transport','接收方式',{websocket:'WebSocket 长连接',webhook:'Webhook 回调'})}
     ${web?numberField('webhookPort','本地端口',1,65535):'<div class="field"><span class="caption">接入环境</span><select aria-label="接入环境" data-key="sandboxQQ" data-boolean="true"><option value="false">常规入口</option><option value="true" '+(draft.sandboxQQ?'selected':'')+'>旧版沙箱</option></select></div>'}

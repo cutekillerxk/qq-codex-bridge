@@ -47,6 +47,8 @@ test('先配对再工作，重发码使旧码失效，其他用户、群和过�
   const old = h.bridge.issuePairCode();
   const code = h.bridge.issuePairCode()!;
   await h.send('/绑定 ' + old);
+  assert.match(h.last(), /刷新配对码.*生成配对码.*不要发送 AppSecret/);
+  assert.ok(!h.last().includes(code) && !h.last().includes(old!));
   await h.group('/绑定 ' + code, 'group1', owner);
   await h.send('/绑定 ' + code, { time: Date.now() - 700_000 });
   await h.send('/绑定 ' + code, { time: Date.now() + 300_000 });

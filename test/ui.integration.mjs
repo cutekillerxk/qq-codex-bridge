@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.4',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.5',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -48,6 +48,10 @@ try {
       // Windows may canonicalize letter case even on a clean, unmodified install.
       state.work.cwd='d:\\qq-codex-bridge\\sample-project';
     }
+    window.expirePairing=()=>{
+      delete state.pair;
+      listener({data:{event:'change'}});
+    };
     window.completePairing=()=>{
       state.bound=true;delete state.pair;
       listener({data:{event:'change'}});
@@ -135,6 +139,9 @@ try {
             state.work.project=item.project;state.work.cwd=item.cwd;result='已切换到「'+item.title+'」';
             break;
           }
+          case 'pair':
+            if (!fresh || state.bound || state.status!=='online') throw new Error('Unexpected pairing request');
+            state.pair={value:'DEMO00000001'};result=state;break;
           case 'save': {
             const {secret,...saved}=p.draft;
             info.draft={...saved,hasSecret:!!secret||saved.hasSecret};
@@ -553,6 +560,15 @@ try {
   await guide.locator('.guideMenu li button').last().click();
   await action('qqGuideJump').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'pairBox');
+  const pairBox=page.locator('#pairBox');
+  await pairBox.getByRole('button',{name:'刷新配对码'}).waitFor();
+  await page.evaluate(()=>window.expirePairing());
+  const generate=pairBox.getByRole('button',{name:'生成配对码'});
+  await generate.waitFor();
+  assert.equal(await page.locator('.pairCode').count(),0);
+  await generate.click();
+  await pairBox.getByRole('button',{name:'刷新配对码'}).waitFor();
+  assert.equal(await page.locator('.pairCode').innerText(),'/绑定 DEMO00000001');
   await page.evaluate(()=>window.completePairing());
   await page.locator('#pairBox').getByText('已绑定主人').waitFor();
   assert.match(await stepTitle.innerText(),/已绑定主人，试发「怎么用」/);
@@ -560,6 +576,7 @@ try {
   await activeStep.filter({hasText:'试发消息'}).waitFor();
   await page.locator('#setupGuide').getByRole('button',{name:'试聊示例'}).click();
   await guide.locator('.guidePractice').filter({hasText:'Q7-LANTERN'}).waitFor();
+  assert.match(await guide.locator('.guidePractice').innerText(), /正在执行.*完成.*再发第二条/);
   const prompts=guide.locator('.guidePractice code');
   assert.equal(await prompts.count(),2);
   assert.equal(await action('qqGuideJump').isHidden(),true);
