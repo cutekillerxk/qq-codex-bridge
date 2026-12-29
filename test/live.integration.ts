@@ -123,8 +123,10 @@ try {
   await push(c2c('cancel', '请只用一句话描述海边的灯塔，不使用工具。'));
   await until(() => started === 3, 40_000);
   await push(c2c('stop', '/停止'));
-  await expect('stop', /正在停止/);
-  await expect('cancel', /已停止/);
+  await expect('stop', /正在停止 #3/);
+  // Only a confirmed stop is success. Ending the wait alone is not enough.
+  await expect('cancel', /^#3 已确认中止/,45_000);
+  assert.equal(threads[2],threads[0]);
   await checkDesktop(threads[2], 3);
   await push(group('ignore-group','查看历史会话'));
   await push(c2c('private-status','现在进度怎么样'));
