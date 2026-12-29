@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { appDir } from './config.ts';
@@ -15,7 +15,18 @@ const busy = '原会话正在运行或已有待处理消息。本条未提交，
 const different = '会话或目录与选择不符，已停止。请重新搜索并切换。';
 const invalid = '只支持已有的本地原会话。请先用 /切换 选择会话。';
 const idPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
-const program = join(appDir, 'QQ Codex.exe');
+// Only the native parent supplies the name at process launch. Never resolve
+// it through PATH, the WebView, a project file or a user-provided directory.
+export function workbenchProgram(args:readonly string[]) {
+  const name=args[0]==='--workbench-host' ? args[1] : 'QQ Codex.exe';
+  if (!name || !/^[^ .\\/:*?"<>|\x00-\x1f][^\\/:*?"<>|\x00-\x1f]*\.exe$/i.test(name)) return '';
+  return join(appDir,name);
+}
+export const desktopProgram = workbenchProgram(process.argv.slice(2));
+function usableHost() {
+  try { return process.platform==='win32' && !!desktopProgram && lstatSync(desktopProgram).isFile(); }
+  catch { return false; }
+}
 
 type Method = 'thread/list' | 'thread/read' | 'thread/turns/list' | 'thread/queue/list' | 'thread/queue/add' | 'thread/queue/delete';
 export type DesktopRequest = (method: Method, params: object) => Promise<unknown>;
@@ -35,8 +46,9 @@ function requireId(id?: string): asserts id is string {
 // The desktop package handles its own protocol and remains the sole thread writer.
 const windowsHost: DesktopHost = async (mode, id) => {
   if (mode === 'open') requireId(id);
+  if (!usableHost()) throw new PublicError(unavailable);
   return new Promise<boolean>((resolve, reject) => {
-    execFile(program, ['--desktop-host', mode === 'open' ? id! : mode],
+    execFile(desktopProgram, ['--desktop-host', mode === 'open' ? id! : mode],
       {windowsHide:true, shell:false, timeout:12_000, cwd:appDir, env:childEnv()}, error => {
         if (!error) resolve(true);
         else if (error.code === 10 && mode === 'status') resolve(false);
@@ -101,8 +113,12 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
   if (signal.aborted) throw new PublicError('发送已取消。');
   task.onProgress?.('正在核对桌面原会话','step');
   const previous = await preflight(request,id,cwd);
+  if (task.expectedLastTurn!==undefined && previous!==task.expectedLastTurn) {
+    throw new PublicError('桌面端刚有新进展，本条未提交。请先说“查看结果”，确认后再发。');
+  }
   if (signal.aborted) throw new PublicError('发送已取消。');
   const client = randomUUID();
+  task.onQQOrigin?.(id,'client',client);
   let receipt: string | undefined, matched: string | undefined;
   const poll = options.pollMs ?? 850, pickup = options.pickupMs ?? 36_000;
   try {
@@ -134,7 +150,10 @@ export async function deliverDesktop(request: DesktopRequest, task: Task, option
         if (inputs?.length!==1 || inputs[0].content?.length!==1 || inputs[0].content[0].type!=='text' ||
             inputs[0].content[0].text!==text) throw new UncertainSubmission(uncertain);
         if (matched && matched!==found.id) throw new UncertainSubmission(uncertain);
-        if (!matched) task.onProgress?.('桌面端正在处理本轮消息','step');
+        if (!matched) {
+          task.onQQOrigin?.(id,'turn',found.id);
+          task.onProgress?.('桌面端正在处理本轮消息','step');
+        }
         matched=found.id;
         if (found.status==='completed') {
           const answer=dialogue(found).assistant;
@@ -186,7 +205,7 @@ export class NativeDesktopLink implements DesktopLink {
 
   constructor(request:DesktopRequest, notify:()=>void, host:DesktopHost=windowsHost) {
     this.rpc=request; this.notify=notify; this.host=host;
-    this.available=host!==windowsHost || (process.platform==='win32' && existsSync(program));
+    this.available=host!==windowsHost || usableHost();
   }
   private set(state:NonNullable<DesktopLink['state']>, issue?:string) {
     if (this.closed) return;

@@ -4,7 +4,7 @@ import { samePath } from './rpc.ts';
 
 export type Selected = {
   id: string; fork?: boolean; title?: string; fromHistory?: boolean;
-  ordinary?: boolean; desktopSource?: boolean; bridgeSource?: boolean;
+  ordinary?: boolean; desktopSource?: boolean; bridgeSource?: boolean; desktopLinked?:boolean;
 };
 type Outside = {cwd: string; project: string};
 export type ProjectView = {name:string; scope:string; selected?:Selected};
@@ -105,7 +105,7 @@ export class ProjectTarget {
       this.selectProject(name);
     });
   }
-  select(item:ThreadInfo, fork:boolean) {
+  select(item:ThreadInfo, fork:boolean, desktopLinked=false) {
     this.atomic(()=>{
       this.remember(item.id);
       if (item.chatOnly) {
@@ -120,7 +120,7 @@ export class ProjectTarget {
         this.store.put(this.outsideKey,{cwd:item.cwd,project:item.project});
       } else this.selectProject(item.project!);
       this.store.put(this.threadKey,{id:item.id,title:item.title,fork,fromHistory:true,
-        desktopSource:item.desktopSource,bridgeSource:item.bridgeSource} satisfies Selected);
+        desktopSource:item.desktopSource,bridgeSource:item.bridgeSource,desktopLinked} satisfies Selected);
     });
   }
   newThread() {

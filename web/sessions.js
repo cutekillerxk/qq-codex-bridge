@@ -126,7 +126,12 @@ function updateFilter(rows) {
   const old=filter.value;
   const projects=new Map();
   for (const row of rows) projects.set(row.cwd,row.project);
-  filter.innerHTML='<option value="">全部项目</option>'+[...projects.entries()].map(([dir,name]) =>
+  const scoped=config.localHistory && config.workEnabled && config.historyScope==='projects';
+  const scope=$('scopeHint');
+  scope.hidden=!scoped;
+  const names=(config.projects??[]).map(p=>p.name).join('、');
+  scope.firstElementChild.textContent=scope.firstElementChild.title='仅显示已配置项目'+(names?' · '+names:'');
+  filter.innerHTML='<option value="">'+(scoped?'已配置项目':'全部项目')+'</option>'+[...projects.entries()].map(([dir,name]) =>
     `<option value="${esc(dir)}" title="${esc(dir)}">${esc(name)}</option>`).join('');
   if (projects.has(old)) filter.value=old;
 }
@@ -266,10 +271,13 @@ function drawHeading() {
   const mode = native ? '桌面端原权限' : preview && item?.autoResume ? '切换后用桌面权限' :
     item?.chatOnly ? '仅对话' : config.sandbox==='workspace-write'?'工作区可写':'只读';
   const badge = item && current ? tag(state.work?.selected?.fork?'待分支':'QQ 当前','ok','phone') : '';
+  const push=state.push;
+  const watched=item && current && !preview && push ? '<button class="link" data-action="nav" data-value="codex" title="'+esc(push.label)+'">'+
+    ({ready:'推送中',error:'推送异常',paused:'推送已暂停',address:'待连接推送',offline:'推送离线',starting:'准备推送',selection:'推送待选'}[push.state]||'推送设置')+'</button>' : '';
   $('heading').innerHTML = `<div class="line"><div class="lead">
     <h2 title="${esc(item?.title)}">${esc(item?.title ?? (creating ? (state.work.selected?.title || '正在创建会话') : currentId()?'当前会话':'新建会话'))}</h2>
     <div class="sub"><span title="${esc(item?.cwd ?? state.work?.cwd)}">${icon('folder',14)}<span class="path ellipsis">${esc(item?.project ?? state.work?.project ?? '未设置')}</span></span>
-    ${tag(item?mode:state.work?.mode||'未启用',native||preview && item?.autoResume?'gold':'gray')}${badge}</div></div>
+    ${tag(item?mode:state.work?.mode||'未启用',native||preview && item?.autoResume?'gold':'gray')}${badge}${watched}</div></div>
     ${item ? smallButton('favorite',item.favorite?'取消收藏':'收藏这条会话','star',item.id,item.favorite?'savedStar':''):''}
     ${item && !preview && state.work?.desktopAvailable ? smallButton('desktopLink',native?'退出桌面接续':'通过 Codex 桌面端接续','terminal',item.id):''}
     ${item ? smallButton('branch','从此会话创建分支','branch',item.id):''}

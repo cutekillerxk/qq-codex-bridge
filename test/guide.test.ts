@@ -5,7 +5,7 @@ import { join, posix } from 'node:path';
 import { Bridge } from '../src/bridge.ts';
 import { appDir, sampleDir, settingsFrom } from '../src/config.ts';
 import { type Dialogue, type Engine, type Task, VERSION } from '../src/core.ts';
-import { spoken } from '../src/private-language.ts';
+import { pushCommand, spoken } from '../src/private-language.ts';
 import { Store } from '../src/store.ts';
 
 const readDoc = (name: string) => readFileSync(join(appDir, name), 'utf8').replaceAll('\r\n', '\n');
@@ -93,6 +93,21 @@ test('新号能从创建通知找到私聊，区分连接、绑定和试聊', ()
   }
 });
 
+test('从 QQ 绑定到原会话双向同步，图文教程与工作台使用相同名称和控制语句', () => {
+  const help=readDoc('web/settings.js');
+  for (const text of [guide,setup,help]) {
+    for (const label of ['原会话','当前 Codex 账号的本地会话','QQ 私聊推送','QQ 当前','推送中','暂停推送','恢复推送','推送状态']) {
+      assert.ok(text.includes(label),label);
+    }
+  }
+  for (const name of ['first-desktop','first-push']) {
+    assert.ok(setup.includes('(images/'+name+'.png)'));
+    for (const script of ['package.ps1','check-package.ps1']) {
+      assert.ok(readDoc('scripts/'+script).includes('docs/images/'+name+'.png'));
+    }
+  }
+});
+
 test('首页下载、升级和校验教程指向本版的三份附件', () => {
   const repo = 'https://github.com/cutekillerxk/qq-codex-bridge/releases/';
   const names = ['QQ-Codex-Bridge-' + VERSION + '.zip', 'QQ-Codex-Bridge-' + VERSION + '-source.zip', 'SHA256SUMS.txt'];
@@ -115,7 +130,11 @@ test('首页续聊、日常用语表和排错中的私聊例句能在本机识�
   assert.ok([...rows.join('\n').matchAll(/`([^`\n]+)`/g)].length >= 10);
   const chat = guide.split('\n## 桌面续聊\n')[1].split('\n## 升级和本机数据\n')[0];
   const examples = [...chat.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
-  for (const text of examples) assert.ok(spoken(text), text);
+  for (const text of examples) assert.ok(spoken(text) || pushCommand(text), text);
+  assert.deepEqual(examples.map(pushCommand).filter(Boolean),['status','pause','resume']);
+  for(const text of ['解释“暂停推送”','请给代码增加恢复推送','推送状态怎么显示','不要暂停推送']) {
+    assert.equal(pushCommand(text),undefined);
+  }
 });
 
 // Extract the actual copyable examples. Only transport and model responses are

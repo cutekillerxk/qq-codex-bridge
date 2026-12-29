@@ -27,6 +27,7 @@ export type Preferences = {
   historyScope?: 'all' | 'projects';
   autoConnect?: boolean;
   autoDesktop?: boolean;
+  pushReplies?: boolean;
   minimizeToTray?: boolean;
   codexBin?: string;
   model?: string;
@@ -57,6 +58,15 @@ export function unlock(prefs: Preferences): Secrets {
   if (!prefs.vault) return {};
   const {secret} = JSON.parse(dpapi(Buffer.from(prefs.vault, 'base64'), false).toString('utf8'));
   return {secret};
+}
+
+// Keep the private delivery address separate from credentials and API drafts.
+// It is useless without this Windows account, bot environment and owner.
+export function sealAddress(address:string) {
+  return dpapi(Buffer.from(address,'utf8'),true).toString('base64');
+}
+export function openAddress(blob:string) {
+  return dpapi(Buffer.from(blob,'base64'),false).toString('utf8');
 }
 
 export function preferences(file = configPath): Preferences {
@@ -166,6 +176,7 @@ export function settingsFrom(p: Preferences, secrets: Secrets, env: NodeJS.Proce
     sandboxQQ, transport, webhookPort: integer(env.QQBOT_WEBHOOK_PORT ?? p.webhookPort ?? 8787, 1, 65535, 'webhookPort'),
     dataDir: join(configDir, (appId || 'unconfigured') + (sandboxQQ ? '-sandbox' : '-live')),
     workEnabled, projects, unavailableProjects, sandbox, localHistory, autoDesktop: localHistory && flag(p.autoDesktop, 'autoDesktop', false),
+    pushReplies: localHistory && flag(p.pushReplies,'pushReplies',false),
     historyScope: historyScope as Settings['historyScope'], autoConnect: flag(p.autoConnect, 'autoConnect', true),
     minimizeToTray: flag(p.minimizeToTray, 'minimizeToTray', true),
     codexBin: env.QQ_CODEX_BIN ?? p.codexBin, model: env.QQ_CODEX_MODEL || p.model || undefined,

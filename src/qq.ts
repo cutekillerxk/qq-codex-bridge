@@ -4,7 +4,7 @@ import {
   ApiError, GatewayError, QQBot, type QQBotInboundMessage, type SendMessageOptions,
   type WebhookRequestHandler, type WebhookServerAdapter,
 } from '@tencent-connect/qqbot-nodejs';
-import { PublicError, type Message, type Settings, type Send } from './core.ts';
+import { digest, PublicError, type Message, type Settings, type Send } from './core.ts';
 
 export const WEBHOOK_PATH = '/qqbot/webhook';
 const official = 'https://api.bot.qq.com';
@@ -70,6 +70,26 @@ export function sender(bot: Pick<QQBot, 'send' | 'tokenManager'>, appId: string,
       }
     }
   };
+}
+
+/** A one-shot active C2C message. It never borrows a previous msg_id, uses
+ * a recall slot or retries a POST whose acceptance is uncertain. */
+export async function sendOwnerUpdate(bot:Pick<QQBot,'send'>, targetId:string, owner:string, content:string) {
+  if (!validId(targetId) || digest('c2c\0'+targetId)!==owner || !content.trim()) {
+    throw new PublicError('推送目标未通过主人校验。');
+  }
+  try {
+    const res=await bot.send({target:{scope:'c2c',targetId},msgType:0,content});
+    const code=Number(res.err_code)||Number(res.code);
+    if (code) throw new ApiError('Active C2C rejected',200,'',code);
+    if (typeof res.id!=='string' || !res.id) throw new PublicError('未确认 QQ 主动消息回执，本轮不重复发送。');
+  } catch (e) {
+    if (e instanceof PublicError) throw e;
+    const code=e instanceof ApiError ? Number(e.bizCode)||Number(e.httpStatus)||0 : 0;
+    if (code===40034105) throw new PublicError('QQ 拒绝主动消息（40034105）。请检查机器人权限和 QQ 的“允许主动发送”。');
+    if (code===40034100) throw new PublicError('QQ 主动消息达到频率或额度上限（40034100）。');
+    throw new PublicError(code?'QQ 主动消息发送失败（'+code+'）。':'未确认 QQ 主动消息回执，本轮不重复发送。');
+  }
 }
 
 /** Limit size and lifetime before invoking the Tencent SDK's signature verifier on the original bytes. */

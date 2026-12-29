@@ -49,6 +49,16 @@ function fixture(t: TestContext, options: Partial<Settings> = {}, source?: Engin
   return { bridge:()=>bridge,store,engine,rows,tasks,details,replies,send,pair,reopen,failSend:()=>{failNext=true;} };
 }
 
+test('私聊历史首页解释项目范围，只显示简称，不公开磁盘目录或误导全账号用户',async t=>{
+  const h=fixture(t,{historyScope:'projects'});await h.pair();
+  const list=await h.send('查看历史会话');
+  assert.match(list,/仅显示已配置项目「示例」.*项目与权限/);
+  assert.ok(!list.includes(sampleDir) && !list.includes(appDir));
+  assert.doesNotMatch(await h.send('下一页'),/仅显示已配置项目/);
+  const all=fixture(t);await all.pair();
+  assert.doesNotMatch(await all.send('查看历史会话'),/仅显示已配置项目/);
+});
+
 test('新建后旧编号失效，按提示重新查列表可以选回原会话',async t=>{
   const h=fixture(t);
   await h.pair();
@@ -494,15 +504,15 @@ test('QQ 浏览与桌面预览相互独立，列表更新后按原序号选择�
 });
 
 test('保留手工标题；无标题会话选取主题，摘要避免重复标题及同一条开场提问',()=>{
-  const request='星桥联调甲。为纸船取一个短编号，请只用文字回答。';
+  const request='灯塔练习甲。为纸船取一个短编号，请只用文字回答。';
   assert.equal(displayTitle('手工标题。不要裁剪',request),'手工标题。不要裁剪');
   const title=displayTitle(undefined,request);
-  assert.equal(title,'星桥联调甲');
+  assert.equal(title,'灯塔练习甲');
   const item={ title,id:'one',updated:1000,active:false,preview:request };
-  const content={ turns:[{user:request,assistant:'BOAT4728',status:'completed',at:0}],active:false };
+  const content={ turns:[{user:request,assistant:'SHIP8235',status:'completed',at:0}],active:false };
   const brief=outline(item,content);
-  assert.match(brief,/最近提问  为纸船[\s\S]*进展  BOAT4728/);
-  assert.doesNotMatch(brief,/目标|星桥联调甲/);
+  assert.match(brief,/最近提问  为纸船[\s\S]*进展  SHIP8235/);
+  assert.doesNotMatch(brief,/目标|灯塔练习甲/);
   assert.doesNotMatch(outline({...item,title:request},content),/为纸船/);
   const long='甲'.repeat(160);
   assert.equal((outline({...item,preview:long},{turns:[{...content.turns[0],user:long}],active:false}).match(/甲{20,}/g)??[]).length,1);
@@ -666,17 +676,22 @@ test('自动接续也受主人、目录、账号和切换互斥约束，不会�
 });
 
 test('QQ 创建的原会话被桌面占用时仅在明确未提交后自动接续，普通错误或手动退出均不改路重发',async t=>{
-  for (const scenario of ['owner','unknown','after','error','exit','fork']){
+  for (const scenario of ['owner','unknown','after','error','exit','fork','otherId','wrongStage','rejected']){
     const h=fixture(t,{autoDesktop:true});await h.pair();
     const native:Task[]=[];
     h.rows[0].bridgeSource=scenario!=='unknown';
-    h.engine.desktop={available:true,check:async()=>{},submit:async task=>{native.push(task);return '同一原会话';}};
+    h.engine.desktop={available:true,check:async()=>{},submit:async task=>{
+      native.push(task);
+      if (scenario==='rejected') throw Error('declined');
+      task.onThread?.(task.threadId!);
+      return '同一原会话';
+    }};
     let ordinary=0;
     h.engine.work=async task=>{
       ordinary++;
       if(scenario==='after')task.onThread?.(task.threadId!);
       if(scenario==='error')throw Error('unknown');
-      throw new ActiveWriter();
+      throw new ActiveWriter(scenario==='otherId'?'id2':'id1',scenario==='wrongStage'?undefined:'anchor');
     };
     await h.send('/历史');await h.send(scenario==='fork'?'/分支 1':'/切换 1');
     if(scenario==='exit')await h.send('/退出接续');
@@ -685,13 +700,104 @@ test('QQ 创建的原会话被桌面占用时仅在明确未提交后自动接�
     if(scenario==='owner'){
       assert.match(result,/同一原会话/);assert.equal(native.length,1);
       assert.equal(native[0].threadId,'id1');assert.equal(native[0].text,'只发送一次');
+      assert.equal(native[0].expectedLastTurn,'anchor');
+      assert.equal(h.bridge().work!.snapshot().viaDesktop,true);
+      await h.reopen();
       assert.equal(h.bridge().work!.snapshot().viaDesktop,true);
       await h.send('再次发言');assert.equal(ordinary,1);assert.equal(native.length,2);
+      assert.equal(native[1].expectedLastTurn,undefined);
+      await h.send('/退出接续');await h.reopen();
+      assert.equal(h.bridge().work!.snapshot().viaDesktop,false);
+      await h.send('退出后不再代发');
+      assert.equal(native.length,2);
+    }else if(scenario==='rejected'){
+      assert.equal(native.length,1);
+      assert.equal(h.bridge().work!.snapshot().viaDesktop,false);
+      await h.reopen();
+      assert.equal(h.bridge().work!.snapshot().viaDesktop,false);
     }else{
       assert.equal(native.length,0);
       assert.equal(h.bridge().work!.snapshot().viaDesktop,false);
     }
   }
+});
+
+test('按来源回到原会话，同名、归档、跨目录、循环来源或切换回执失败都不能误送',async t=>{
+  for (const scenario of ['ok','archived','moved','missing','self','lost','busy']) {
+    const h=fixture(t,{autoDesktop:true,historyScope:'projects'});
+    await h.pair();
+    const [copy,,original]=h.rows;
+    copy.bridgeSource=original.bridgeSource=true;
+    copy.title='副本 · 同一标题';
+    original.title=h.rows[4].title='同一标题';
+    copy.forkedFromId=scenario==='missing'?undefined:scenario==='self'?copy.id:original.id;
+    original.forkedFromId=null;
+    await h.send('查看历史会话');
+    await h.send('切换到第一个');
+    if (scenario==='archived') h.rows.splice(2,1);
+    if (scenario==='moved') original.cwd=appDir;
+    if (scenario==='busy') original.active=true;
+    if (scenario==='lost') h.failSend();
+    const message=await h.send('回到原会话，告诉我最新进展');
+    if (scenario==='ok') {
+      assert.equal(h.bridge().work!.snapshot().selected?.id,original.id);
+      assert.ok(h.replies.some(t=>t.includes('已切换到「同一标题」') && t.includes('回答 id3')));
+      assert.deepEqual(h.tasks.map(t=>[t.threadId,!!t.fork,t.text]),[['id3',false,'告诉我最新进展']]);
+      assert.match(await h.send('回到原会话'),/已切换到「同一标题」/);
+      assert.equal(h.tasks.length,1);
+    } else {
+      assert.equal(h.bridge().work!.snapshot().selected?.id,copy.id);
+      assert.equal(h.tasks.length,0,message);
+      assert.match(await h.send('后面的消息也应被阻止'),/先选会话/);
+      assert.equal(h.tasks.length,0);
+    }
+  }
+});
+
+test('未获历史权限时只提示怎样在本机开启，不重放旧问题、不自动创建副本',async t=>{
+  const h=fixture(t,{localHistory:false,autoDesktop:false});
+  await h.pair();
+  await h.send('起点');
+  let sends=0;
+  h.engine.desktop={available:true,check:async()=>{},submit:async()=>{sends++;return '错误';}};
+  h.engine.work=async task=>{
+    assert.equal(task.threadId,'new');assert.ok(!task.fork);
+    sends++;
+    throw new ActiveWriter('new','anchor');
+  };
+  assert.match(await h.send('一个问题'),/原会话.*未提交[\s\S]*项目与权限.*自动连接/);
+  assert.match(await h.send('用副本继续'),/没有创建副本/);
+  assert.equal(sends,1);
+  assert.equal(h.bridge().work!.snapshot().selected?.id,'new');
+});
+
+test('原会话接续成功后，重复选择和重启保留通道，关闭自动接续后不沿用桌面权限',async t=>{
+  const prefs={autoDesktop:true};
+  const h=fixture(t,prefs);
+  await h.pair();
+  const native:Task[]=[];
+  h.rows[0].bridgeSource=true;
+  h.rows[0].forkedFromId=null;
+  h.engine.desktop={available:true,check:async()=>{},submit:async task=>{native.push(task);task.onThread?.(task.threadId!);return '桌面答复';}};
+  h.engine.work=async()=>{throw new ActiveWriter('id1','anchor');};
+  await h.send('查看历史会话');await h.send('切换到第一个');await h.send('第一次');
+  assert.match(await h.send('回到原会话'),/桌面端原权限/);
+  await h.reopen();
+  assert.match(await h.send('第二次'),/桌面答复/);
+  assert.deepEqual(native.map(t=>[t.threadId,t.expectedLastTurn]),[['id1','anchor'],['id1',undefined]]);
+  prefs.autoDesktop=false;await h.reopen();
+  assert.equal(h.bridge().work!.snapshot().viaDesktop,false);
+  await h.send('第三次');
+  assert.equal(native.length,2);
+});
+
+test('首句已用作标题时，保留后面的限制条件，不把它当成任务目标',()=>{
+  const title='请只读示例文件，只回复代号';
+  const preview=title+'。不要修改文件。';
+  const content={turns:[{user:'继续核对',assistant:'通过',status:'completed',at:1}],active:false};
+  const summary=outline({title,id:'t',updated:1,active:false,preview},content);
+  assert.match(summary,/限制  不要修改文件。/);
+  assert.doesNotMatch(summary,/目标  不要/);
 });
 
 test('客户端独占时不自动越过工作台的仅对话限制，主人确认只接续本次选择',async t=>{
@@ -701,7 +807,7 @@ test('客户端独占时不自动越过工作台的仅对话限制，主人确�
   h.engine.desktop={available:true,check:async id=>{inspected.push(id);},submit:async task=>{
     native.push(task);return '来自桌面原会话';
   }};
-  h.engine.work=async()=>{throw new ActiveWriter();};
+  h.engine.work=async()=>{throw new ActiveWriter('id2','anchor');};
   await h.send('/历史');
   await h.send('/切换 2');
   assert.match(await h.send('第一条'),/本条消息未提交[\s\S]*原会话的权限/);

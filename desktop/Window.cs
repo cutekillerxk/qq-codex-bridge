@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("QQ Codex")]
 [assembly: AssemblyProduct("QQ Codex")]
 [assembly: AssemblyDescription("QQ 与本机 Codex 的个人会话工作台")]
-[assembly: AssemblyVersion("2.4.5.0")]
-[assembly: AssemblyFileVersion("2.4.5.0")]
+[assembly: AssemblyVersion("2.4.6.0")]
+[assembly: AssemblyFileVersion("2.4.6.0")]
 
 internal static class Program {
     [STAThread]
@@ -224,7 +224,10 @@ internal sealed class BridgeWindow : Form {
     }
 
     private void StartService() {
-        var info = new ProcessStartInfo(NodePath(), "--disable-warning=ExperimentalWarning src/desktop.ts");
+        // A portable workbench can be renamed. Identify the actual running host
+        // to its own child, never via a WebView field or a QQ message.
+        string name = Path.GetFileName(Application.ExecutablePath);
+        var info = new ProcessStartInfo(NodePath(), "--disable-warning=ExperimentalWarning src/desktop.ts --workbench-host \"" + name + "\"");
         info.WorkingDirectory = root;
         info.CreateNoWindow = true;
         info.UseShellExecute = false;

@@ -154,7 +154,11 @@ export class Sessions {
         for (let i=offset;i<offset+listSize;i++) if (rows[i]) index.shown.add(i+1);
         this.pickUntil=Date.now()+120_000;
       }
-      return listText(rows, page, this.actions.current(), index.query, this.actions.desktop(), this.friendly, index.heading);
+      const list=listText(rows, page, this.actions.current(), index.query, this.actions.desktop(), this.friendly, index.heading);
+      if (this.settings.historyScope!=='projects' || page!==1 || index.query || index.heading) return list;
+      const names=Object.keys(this.settings.projects);
+      const scope=names.length===1?'仅显示已配置项目「'+names[0]+'」':'仅显示已配置的 '+names.length+' 个项目';
+      return list+'\n'+scope+'。可在工作台「项目与权限」调整。';
     };
     if (justLoaded) return render(index.items);
     // Keep the original numbering but refresh timestamps, titles and availability.
@@ -276,6 +280,16 @@ export class Sessions {
       const hint=matches.rows.length>1?'找到了几条相关会话，你想继续哪条？':
         matches.rows.length?'这条可能相关，请选一下。':'没有切换会话。';
       return hint+(intent.task?' 附带的任务未发送，请选好后再发。':'')+'\n'+await this.list(1,true)+'\n想继续原来的对话就说“留在当前会话”。';
+    }
+    if (intent.by==='original') {
+      const id=this.actions.current();
+      if (!id) return '还没选中会话。请说“查看历史会话”选择原会话。';
+      const here=await this.find(id,true,this.actions.cwd());
+      if (here.forkedFromId===null) return {item:here};
+      if (!here.forkedFromId || here.forkedFromId===here.id) {
+        return '无法核对当前会话的来源，未切换。请说“查看历史会话”核对。';
+      }
+      return {item:await this.find(here.forkedFromId,true,here.cwd)};
     }
     if (intent.by==='previous') {
       const last=this.actions.previous();

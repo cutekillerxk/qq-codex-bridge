@@ -80,7 +80,7 @@ function makePairBox() {
     return note(qqCheck==='passed'?'凭据检查通过。请点右上角「保存更改」，连接成功后就能绑定。':'请先测试 QQ 凭据并保存。连接成功后，这里会显示一次性配对指令。');
   if (stage==='draft') return note('连接设置尚未保存，已隐藏原机器人的绑定信息。保存更改或撤销修改后再查看。');
   if (state.bound) return `<div class="entry"><div><b>已绑定主人</b><div class="fine">仅此 QQ 私聊可以查看会话和控制工作。${stage==='bound'?'在机器人私聊发「怎么用」检查收发。':''}</div>
-    ${stage==='bound'?button('qqGuideStep','查看试聊方法','chat','link','5'):''}</div>${button('unbind','解除绑定','','danger')}</div>`;
+    ${stage==='bound'?button('qqGuideStep','查看试聊方法','chat','link','5')+button('nav','双向同步与自动推送','swap','link','help'):''}</div>${button('unbind','解除绑定','','danger')}</div>`;
   if (stage!=='pair' || !state.pair) return `<div class="entry"><div><b>尚未绑定</b><div class="fine">${esc(tip)}</div></div>${button('pair','生成配对码','refresh','', '',stage!=='pair')}</div>`;
   return `<p>在自己机器人的私聊中手输下面一整行，保留中间的空格。10 分钟内有效，别转发，也别粘贴密钥。</p>
     <div class="row"><span class="pairCode">/绑定 ${esc(state.pair.value)}</span>${button('pair','刷新配对码','refresh','ghost')}</div>`;
@@ -186,19 +186,28 @@ function projectSettings() {
 }
 function desktopPanel() {
   const w=state.work;
-  if (!w || !config.localHistory) return note('在「项目与权限」里打开私聊任务和会话历史并保存后，可以在此接续 Codex 桌面端会话。');
+  if (!w || !config.localHistory) return panel('原会话双向同步与自动推送','swap',
+    '<p>先开启私聊任务和会话历史，选择 QQ 可以看到的项目。保存后回到这里，开启自动连接和推送。</p>'+
+    button('nav','项目与权限','folder','ghost','projects'));
   const ds=w.desktopState;
   const label={ready:'已连接',connecting:'连接中',error:'连接异常'}[ds]||'未连接';
   return panel('Codex 桌面端','terminal',toggleField('autoDesktop','启动时自动连接，切换后直接续聊',
-    '仅对已绑定的主人私聊生效。切换后直接发消息即可，桌面端迟迟未接收时才会打开原会话。重启后保留此设置。')+
+    '原会话双向同步。QQ 选中后直接提问，电脑打开同一条对话就能看到。QQ 创建的会话已经在桌面打开时，也能在原处续聊。')+
     `<p>桌面接续沿用原会话权限和工具，可能读写文件。普通桥接仍使用工作台权限。发 /退出接续 可单独切回普通桥接。</p>
     ${w.desktopAvailable ? `${w.desktopIssue?note(w.desktopIssue,'warn'):''}<div class="row">
       ${button('connectDesktop',ds==='connecting'?'正在连接':'重新连接','refresh','ghost','',w.busy||ds==='connecting')}
       ${button('desktopLink',w.viaDesktop?'退出桌面接续':'接续当前会话','swap','',w.selected?.id||'',!w.selected?.id||w.selected?.fork||w.busy)}
       </div><p class="fine">${esc(w.selected ? (w.viaDesktop?'桌面端原权限 · ':'工作台权限 · ')+(w.selected.title||'当前会话') : '请先切换到已有会话')}</p>` :
       note('这台电脑暂时无法使用 Windows 桌面接续，普通桥接仍然可用。')}
-    <details><summary>如何在两端继续同一段对话？</summary><p>开启自动连接并保存。在 QQ 私聊说“查看历史会话”，再说“切换到第三个”，也可以直接说“继续上次的论文修改”。收到摘要后直接提问。说“查看详情”可核对原文。桌面接续时 /停止 只停止等待。</p></details>`,
+    <details><summary>如何在两端继续同一段对话？</summary><p>开启自动连接并保存。在 QQ 说“查看历史会话”，再说“切换到第三个”。收到摘要后直接提问。想在 QQ 自动收到桌面端的答复，打开下方的「QQ 私聊推送」。也可以随时说“查看结果”。</p><p>如果当前标题有“副本”，说“回到原会话”可按来源切换。两边的旧记录各自保留。桌面接续时 /停止 只停止等待。</p></details>`,
     tag(label,ds==='ready'?'ok':ds==='error'?'gold':'gray'));
+}
+function pushNote() {
+  const p=state.push;
+  if (!p) return '';
+  const current=p.state==='ready'?'推送中 · ':'';
+  return note(current+p.label+(p.lastAccepted?' · 上次 QQ 受理 '+date(p.lastAccepted):''),p.state==='error'?'warn':'')+
+    (p.storageIssue?note('本机未能保存加密收件地址，重启后请在 QQ 发“推送状态”。','warn'):'');
 }
 function codexSettings() {
   return panel('本机 Codex','terminal',`<div class="formGrid">
@@ -207,6 +216,11 @@ function codexSettings() {
     ${numberField('timeoutMinutes','任务时限（分钟）',1,720,'1 到 720 分钟。桌面接续超时只停止等待。')}</div>
     <div class="row">${button('test','检查本机环境','shield','','codex')}<span class="fine">使用首个配置的项目检查登录与沙箱。</span></div>`)
     +'<div id="desktopPanel">'+desktopPanel()+'</div>'
+    +(config.workEnabled && config.localHistory ? panel('QQ 私聊推送','phone',
+      toggleField('pushReplies','自动推送当前会话的新回复','只发给已绑定的主人。跟随标有“QQ 当前”的会话，预览其他会话不会切换。只发最终答复，QQ 已处理的轮次不会重复推送。')+
+      '<div id="pushNote" aria-live="polite">'+pushNote()+'</div>'+
+      '<p class="fine">保存后在已绑定的私聊说“推送状态”。看到“推送中”后，到电脑同一条会话提问，等 QQ 收到“Codex · 桌面新回复”。</p>'+
+      '<details><summary>怎样暂停或关闭？</summary><p>在 QQ 说“暂停推送”或“恢复推送”。要关闭，在这里关掉开关并保存。收件地址由 Windows 加密保存，暂停或关闭后清除。重启或恢复后不补发旧消息。漏看的答复可在原会话说“查看结果”回看。</p></details>'):'')
     +panel('旧版权限修复','chat',`<p>普通桥接完成后使用内置只读权限保存会话。旧版创建的会话如果提示找不到权限配置，可先在会话列表切换到该会话，再检查修复。</p>
     <div class="row">${button('repair','检查当前会话','refresh','', '',!state.work?.selected?.id)}<span class="fine">不会追加对话或重新执行任务。</span></div>`)
     +panel('本机环境','code',`<div class="entry"><b>运行时</b><span class="muted">Node.js ${esc(info.node)}</span></div>
@@ -240,7 +254,12 @@ function logPage() {
 }
 function helpPage() {
   const rows=list=>list.map(([cmd,text])=>`<div class="helpRow"><code>${esc(cmd)}</code><span>${esc(text)}</span></div>`).join('');
-  return qqTutorial.help()+panel('在 QQ 里这样说','chat',rows([
+  return qqTutorial.help()+panel('原会话双向同步与自动推送','swap',
+    '<p><b>1　选范围</b>　在「项目与权限」开启历史。只看到示例时，添加项目文件夹，或选择「当前 Codex 账号的本地会话」。保存更改。</p>'+
+    '<p><b>2　接续原会话</b>　在「Codex」开启自动连接并保存。QQ 里说“查看历史会话”“切换到第二个”，核对标题和权限后提问。在电脑上打开同一条对话就能看到刚才的问答。桌面接续沿用原权限，可能改动文件。</p>'+
+    '<p><b>3　收新答复</b>　想让桌面答复自动发到 QQ，在「QQ 私聊推送」打开开关并保存。私聊发“推送状态”，等工作台显示“推送中”。只有标着“QQ 当前”的会话会发来最终答复。</p>'+
+    '<div class="row">'+button('nav','项目与权限','folder','ghost','projects')+button('nav','连接与推送设置','terminal','ghost','codex')+'</div>')
+    +panel('在 QQ 里这样说','chat',rows([
     ['查看历史会话','按最近更新时间列出会话。说“下一页”可以翻页。'],
     ['看看昨天的会话','按本机日期筛选。也能说“本周的会话”“找昨天的论文会话”。'],
     ['查看示例项目的会话','把“示例”换成工作台中的项目名，只看这个项目的会话。'],
@@ -252,6 +271,7 @@ function helpPage() {
     ['留在当前会话','选错编号或切换失败时，明确留在原会话。尚未发送的正文需重新发送。'],
     ['收藏当前会话','可在电脑点标题旁的星标。说“查看收藏”能看到同一份收藏夹。'],
     ['上次聊到哪了','回顾最新进展。说“查看详情”看原文。'],
+    ['推送状态','先在「Codex → QQ 私聊推送」打开自动推送。只接收标有“QQ 当前”的会话新答复。说“暂停推送”或“恢复推送”可随时控制。'],
     ['现在进度怎么样','查看当前任务状态。说“查看结果”取回当前会话的答复。'],
     ['新建一个会话','保留旧记录，下一条消息开始新对话。']
   ])+'<p class="fine">机器人私聊中说“怎么用”也能看到例子。</p>')
@@ -267,7 +287,7 @@ function helpPage() {
     ]))
     +panel('使用提示','shield',`<p>QQ 和工作台共用一个目标会话。普通桥接按项目权限执行，桌面接续使用原会话的权限和工具。请等一端执行结束后再在另一端发消息。</p>
       <details><summary>在外面使用时要注意什么？</summary><p>电脑需保持开机联网，应用需保持运行。息屏不影响处理，休眠或退出工作台会断开连接。长任务的回复可能超过 QQ 的被动回复窗口，可说“查看结果”查询当前会话。</p></details>
-      <details><summary>历史列表不完整怎么办？</summary><p>检查本机登录账号、历史范围和项目目录。已归档、临时、其他账号和云端独有会话不列入当前列表。先刷新再搜索。</p></details>
+      <details><summary>为什么只能看到示例会话？</summary><p>会话列表显示“仅显示已配置项目 · 示例”时，点「调整范围」，添加你实际使用的项目文件夹并保存。需要浏览更多项目时，再核对「会话范围」。已归档、临时、其他账号和云端独有会话不会列入列表。</p></details>
       <details><summary>在哪里管理所有设置？</summary><p>在左侧配置页统一调整，多个页面的修改可以一起保存。AppSecret使用 Windows 当前用户保护。目录及本机的历史正文请按私人数据保管。</p></details>`);
 }
 let savingSettings=false;
@@ -309,6 +329,9 @@ function drawPage() {
 }
 function updatePage(old) {
   const netChange=old.status!==state.status||old.fault!==state.fault||old.connected!==state.connected;
+  if (page==='codex' && $('pushNote') && JSON.stringify(old.push)!==JSON.stringify(state.push)) {
+    $('pushNote').innerHTML=pushNote();
+  }
   if (page==='qq') {
     if (old.pair?.value!==state.pair?.value||old.bound!==state.bound||netChange) refreshQQ();
     else if (old.work?.cwd!==state.work?.cwd || old.work?.viaDesktop!==state.work?.viaDesktop ||

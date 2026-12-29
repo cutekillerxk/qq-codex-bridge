@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { clean, digest, duration, pages, problem, PublicError, stamp, trimTo, type Engine, type Reply, type Settings, type Task, type ThreadInfo } from './core.ts';
-import { ProjectTarget, chooseProjectHint, type ProjectView } from './project-target.ts';
+import { ProjectTarget, chooseProjectHint, type ProjectView, type Selected } from './project-target.ts';
 import { outline, displayTitle } from './history.ts';
 import { Sessions, browseCommands } from './sessions.ts';
 import { ActiveWriter, samePath } from './rpc.ts';
@@ -11,7 +11,7 @@ import { quickHelp, spoken, type Spoken } from './private-language.ts';
 import { TaskScheduler, jobLabel, type Current, type Next } from './task-scheduler.ts';
 
 type Destination = { id?:string; cwd:string; desktop:boolean; fork:boolean; revision:number };
-type Choice = { item:ThreadInfo; fork:boolean; offer:boolean };
+type Choice = { item:ThreadInfo; fork:boolean; offer:boolean; linked:boolean };
 type Change = {
   ready:Promise<Destination|undefined>; waiting:boolean; cancelled:boolean; allowFollow:boolean; commit?:()=>Destination;
 };
@@ -38,6 +38,7 @@ export class Work {
   private favoriteRevision = 0;
   private desktopTarget?: string;
   private desktopOffer?: string;
+  onQQOrigin?:Task['onQQOrigin'];
 
   constructor(settings: Settings, store: Store, engine: Engine) {
     this.settings = settings;
@@ -47,6 +48,7 @@ export class Work {
     this.scheduler = new TaskScheduler(store,settings.timeoutMs,{
       target:()=>({scope:this.scope,thread:this.selected?.fork?undefined:this.selected?.id,revision:this.revision,desktop:this.viaDesktop,intro:this.intro}),
       redact:text=>this.redact(text), format:job=>this.formatResult(job,1),
+      onQQOrigin:(...origin)=>this.onQQOrigin?.(...origin),
       perform:(task,text)=>this.perform(task,text),
     });
     this.sessions = new Sessions(settings, engine, {
@@ -95,9 +97,12 @@ export class Work {
   private get project() { return this.target.blocked ? '待选择项目' : this.target.project; }
   private redact(text: string) { return clean(text, [this.settings.secret]); }
   private get automatic() { return this.settings.autoDesktop && this.settings.localHistory && !!this.engine.desktop?.available; }
+  private automaticFor(s:Selected) {
+    return this.automatic && !s.fork && !s.ordinary && (!!s.desktopSource || !!s.bridgeSource && !!s.desktopLinked);
+  }
   private get viaDesktop() {
     const s=this.selected;
-    return !!s && !s.fork && (s.id===this.desktopTarget || this.automatic && !!s.desktopSource && !s.ordinary);
+    return !!s && !s.fork && (s.id===this.desktopTarget || this.automaticFor(s));
   }
   private get mode() { return this.viaDesktop ? 'Codex 桌面端原权限' : this.outside ? '仅对话' : this.settings.sandbox === 'read-only' ? '只读' : '允许工作区写入'; }
   private get intro() { return `项目 ${this.outside?.project ?? this.project} · ${this.mode}`; }
@@ -106,6 +111,16 @@ export class Work {
       (this.settings.localHistory ? '要切回旧会话，先说“查看历史会话”，按新列表选择。' : '');
   }
   get busy() { return !!this.active || this.switching || this.repairing || !!this.change; }
+
+  // The authoritative shared selection only. Viewing a row or a search result
+  // in either client is independent of this destination.
+  pushTarget() {
+    if (this.closed || !this.settings.localHistory || this.target.blocked ||
+        this.needsSelection || this.switching || this.change || this.repairing) return;
+    const selected=this.selected;
+    if (!selected?.id || selected.fork) return;
+    return {id:selected.id,cwd:this.cwd,revision:this.revision};
+  }
 
   snapshot() {
     const a = this.active;
@@ -145,7 +160,7 @@ export class Work {
     }
     if (!enabled) {
       this.clearDesktop();
-      this.store.put(this.threadKey,{...selected,ordinary:true});
+      this.store.put(this.threadKey,{...selected,ordinary:true,desktopLinked:false});
       return '已退出桌面接续。后续消息使用工作台权限。';
     }
     const app = this.engine.desktop;
@@ -158,7 +173,7 @@ export class Work {
       this.desktopTarget = id;
       this.revision++;
       this.desktopOffer = undefined;
-      this.store.put(this.threadKey,{...this.selected,ordinary:false});
+      this.store.put(this.threadKey,{...this.selected,ordinary:false,desktopLinked:this.automatic && !!item.bridgeSource});
       return '已连接 Codex 桌面端的「' + trimTo(item.title,75) + '」。直接发消息会使用原会话权限。发 /退出接续 恢复工作台权限。';
     } finally { this.switching = false; }
   }
@@ -168,8 +183,8 @@ export class Work {
     return this.prepareChoice(id,fork,expectedCwd);
   }
 
-  private applyChoice({item,fork,offer}:Choice):Destination {
-    this.target.select(item,fork);
+  private applyChoice({item,fork,offer,linked}:Choice):Destination {
+    this.target.select(item,fork,linked);
     this.clearDesktop();
     if (offer) this.desktopOffer=item.id;
     return this.destination();
@@ -187,14 +202,17 @@ export class Work {
       const item = await this.sessions.find(id, true, expectedCwd);
       const content = await this.sessions.content(item);
       if ((item.active || content.active) && !fork) throw new PublicError(intent?'该会话仍在运行，请等结束后再切换。':'该会话仍在运行。可先查看 /详情 或使用 /分支。');
-      const direct = this.automatic && item.desktopSource && !fork;
+      const current=this.selected;
+      const linked=!!item.bridgeSource && !fork && current?.id===item.id && samePath(this.cwd,item.cwd!)
+        && !!current.desktopLinked && this.automaticFor(current);
+      const direct = linked || this.automatic && item.desktopSource && !fork;
       if (direct) await this.engine.desktop!.check(item.id, item.cwd!);
       if (this.closed) throw new PublicError('应用正在关闭。');
       if (this.change?.cancelled) throw new PublicError('已取消这次切换，正文未发送。');
       const mode=direct?'Codex 桌面端原权限':item.chatOnly?'仅对话':
         this.settings.sandbox==='read-only'?'只读':'允许工作区写入';
       const intro='项目 '+item.project+' · '+mode;
-      const choice={item,fork,offer:!!(!intent && !fork && item.desktopSource && this.engine.desktop?.available && !direct)};
+      const choice={item,fork,linked,offer:!!(!intent && !fork && item.desktopSource && this.engine.desktop?.available && !direct)};
       if (this.change) this.change.commit=()=>this.applyChoice(choice);
       else this.applyChoice(choice);
       if (intent) {
@@ -336,7 +354,7 @@ export class Work {
   }
 
   private projectIntro({name,selected}:ProjectView) {
-    const desktop=this.automatic && selected?.desktopSource && !selected.fork && !selected.ordinary;
+    const desktop=selected && this.automaticFor(selected);
     const mode=desktop?'Codex 桌面端原权限':this.settings.sandbox==='read-only'?'只读':'允许工作区写入';
     return '项目 '+name+' · '+mode;
   }
@@ -468,6 +486,8 @@ export class Work {
     }
     const active = this.active;
     switch (name) {
+      case '/用副本继续':
+        return reply('本条没有创建副本，也没有重发旧消息。想回到原来的对话，请说“回到原会话”。');
       case '/桌面接续': case '/退出接续': {
         if (active) return reply('请等当前任务结束后再更改接续方式。');
         const selected = this.selected;
@@ -586,11 +606,13 @@ export class Work {
     const {id,controller}=task;
     const selected = this.selected;
     let desktop = task.desktop;
+    let handingOff = false;
     const chatOnly = !!this.outside;
     const saveThread = (thread: string) => {
       const current=this.selected;
       this.store.put(this.threadKey, {
         ...(current?.id===thread && !current.fork ? current : {bridgeSource:true,desktopSource:false}),
+        ...(handingOff ? {desktopLinked:true} : {}),
         id: thread, title: !selected?.fork && selected?.title ? selected.title : displayTitle(undefined, this.redact(text)),
       });
     };
@@ -600,8 +622,10 @@ export class Work {
       if (desktop) {
         if (!selected || selected.fork || !this.engine.desktop?.available) throw new PublicError(unavailable);
         const row=await this.sessions.find(selected.id,true,this.cwd);
-        if (selected.id!==this.desktopTarget && !row.desktopSource) throw new PublicError('会话来源发生变化，请重新切换。');
-        if (!this.viaDesktop || this.closed) throw new PublicError('会话已改变，未发送。');
+        if (selected.id!==this.desktopTarget && !row.desktopSource && !(selected.desktopLinked && row.bridgeSource)) {
+          throw new PublicError('会话来源发生变化，请重新切换。');
+        }
+        if (!this.viaDesktop || this.closed || this.selected?.id!==selected.id) throw new PublicError('会话已改变，未发送。');
       } else if (chatOnly || selected && this.settings.localHistory && (selected.fromHistory || selected.fork || !selected.bridgeSource)) {
         // A selected history item may have been archived, moved, or removed
         // from the active account between the summary and the next message.
@@ -616,7 +640,10 @@ export class Work {
       const request: Task={
         cwd: this.cwd, text, sandbox: chatOnly ? 'read-only' : this.settings.sandbox, chatOnly,
         threadId: selected?.id, fork: selected?.fork, signal: controller.signal,
+        onQQOrigin:task.meta.delivery==='pending' && this.onQQOrigin ?
+          (...origin)=>{(task.qqOrigins??=[]).push(origin);} : undefined,
         onThread: thread => {
+          if (selected && !selected.fork && selected.id!==thread) throw new PublicError('返回的会话不符，原会话选择未改变。');
           task.threadId = task.outputThread = pendingId = thread;
           if (selected?.fork || selected?.id!==thread) this.store.bindJob(id,thread);
         },
@@ -646,21 +673,31 @@ export class Work {
         // Only the exact pre-turn writer conflict guarantees no prior delivery.
         // A QQ-born chat may have since been opened and held by Codex Desktop.
         if (desktop || !this.automatic || !selected || selected.fork || selected.ordinary || pendingId ||
-            !(error instanceof ActiveWriter) || controller.signal.aborted || this.queue.length) throw error;
+            !(error instanceof ActiveWriter) || error.threadId!==selected.id || !error.resumeAfter ||
+            controller.signal.aborted || this.queue.length) throw error;
         const row=await this.sessions.find(selected.id,true,this.cwd);
-        if ((!row.bridgeSource && !row.desktopSource) || this.closed || controller.signal.aborted || this.queue.length) throw error;
-        desktop=task.desktop=true;
+        if ((!row.bridgeSource && !row.desktopSource) || this.closed || controller.signal.aborted || this.queue.length ||
+            this.selected?.id!==selected.id || this.selected.ordinary || !samePath(realpathSync.native(this.cwd),this.cwd)) throw error;
+        desktop=task.desktop=handingOff=true;
         this.desktopTarget=selected.id;
         request.onProgress?.('原会话已在桌面打开，正在自动接续','step');
-        result=await this.engine.desktop!.submit(request);
+        result=await this.engine.desktop!.submit({...request,expectedLastTurn:error.resumeAfter});
       }
       if (pendingId) saveThread(pendingId);
     } catch (e) {
-      if (!desktop && selected && !selected.fork && !pendingId && e instanceof ActiveWriter && this.settings.localHistory) {
+      if (!desktop && selected && !selected.fork && !pendingId && e instanceof ActiveWriter &&
+          e.threadId===selected.id && e.resumeAfter) {
+        if (!this.settings.localHistory) {
+          throw new PublicError('桌面端正在使用原会话，本条未提交。\n请在工作台「项目与权限」开启会话历史并保存，再在「Codex」开启自动连接。核对原会话后重发即可。');
+        }
         throw new PublicError('原会话由其他 Codex 客户端持有，本条消息未提交。\n' + this.offerDesktop() +
           '\n接续成功后，请重新发送上一条消息。');
       }
       throw e;
+    } finally {
+      // This flag is only temporary. A successful desktop turn records its
+      // route on this selection. A failed handoff must not change the route.
+      if (handingOff) this.desktopTarget=undefined;
     }
     return result;
   }

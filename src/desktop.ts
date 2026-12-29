@@ -1,14 +1,15 @@
 import { createInterface } from 'node:readline';
 import { existsSync, copyFileSync, constants } from 'node:fs';
-import { join } from 'node:path';
+import { desktopProgram } from './desktop-link.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Bridge } from './bridge.ts';
 import { Codex } from './codex.ts';
-import { appDir, configDir, configPath, preferences, requireBot, sampleDir, savePreferences, seal,
+import { configDir, configPath, preferences, requireBot, sampleDir, savePreferences, seal,
   settingsFrom, unlock, type Preferences, type Secrets } from './config.ts';
 import { problem, PublicError, VERSION, type Settings, type Send } from './core.ts';
 import { parseDraft, publicDraft, qqProbeSettings, type Draft } from './desktop-config.ts';
-import { createQQ, qqError, sender, wire, WEBHOOK_PATH } from './qq.ts';
+import { createQQ, qqError, sender, sendOwnerUpdate, wire, WEBHOOK_PATH } from './qq.ts';
+import { ReplyPush } from './reply-push.ts';
 import { Store } from './store.ts';
 import { findCodex, samePath } from './rpc.ts';
 
@@ -87,6 +88,30 @@ export class DesktopService {
       }
     });
     this.session = { s, store, bridge, codex };
+    if (s.pushReplies && s.localHistory && bridge.work) {
+      bridge.push=new ReplyPush(s,store,bridge.work,codex.replyTurns.bind(codex),{
+        changed:this.notify,
+        log:(text,error)=>{if(this.session?.bridge===bridge && !this.ending)this.log(text,error?'error':'ok');},
+        send:async (target,owner,text)=>{
+          const socket=this.socket;
+          if (this.session?.bridge!==bridge || this.ending || this.saving || !socket || this.status!=='online' ||
+              store.get<string>('owner')!==owner) throw new PublicError('连接发生变化，本次推送已停止。');
+          try {
+            await sendOwnerUpdate(socket.bot,target,owner,text);
+            if (this.session?.bridge!==bridge) return;
+            this.counts.delivered++;
+            this.counts.lastOut=Date.now();
+          } catch(error) {
+            if(this.session?.bridge===bridge)this.counts.failures++;
+            throw error;
+          }
+        },
+      });
+      bridge.work.onQQOrigin=bridge.push.record;
+    } else {
+      store.drop('pushAddress');
+      store.drop('pushPaused');
+    }
     if (s.unavailableProjects?.length) this.log('部分项目目录不可用，请在「项目与权限」中检查。','error');
     if (s.autoDesktop && bridge.bound) this.startDesktop(bridge,codex);
   }
@@ -137,6 +162,7 @@ export class DesktopService {
     const online = () => {
       if (this.socket !== socket) return;
       this.status = 'online';
+      bridge.push?.connection(true);
       this.fault = '';
       this.since = Date.now();
       if (!bridge.bound && !bridge.pair) bridge.issuePairCode();
@@ -147,6 +173,7 @@ export class DesktopService {
     bot.on('disconnected', ev => {
       if (this.socket !== socket) return;
       this.status = ev.willReconnect ? 'reconnecting' : 'error';
+      bridge.push?.connection(false);
       this.since = undefined;
       this.fault = 'QQ 连接中断（' + ev.code + '）' + (ev.willReconnect ? '，正在重连' : '');
       this.log(this.fault, 'error');
@@ -163,6 +190,7 @@ export class DesktopService {
       const wasBound = bridge.bound;
       this.log('收到私聊事件');
       await bridge.handle(m);
+      bridge.push?.wake();
       if (!wasBound && bridge.bound) {
         this.log('已完成主人绑定', 'ok');
         if (s.autoDesktop && this.session?.bridge===bridge) this.startDesktop(bridge,this.session.codex);
@@ -177,6 +205,7 @@ export class DesktopService {
       bot.stop();
       if (this.socket !== socket) return;
       this.socket = undefined;
+      bridge.push?.connection(false);
       this.since = undefined;
       this.status = 'error';
       if (!this.fault) this.fault = '连接已结束，请重新连接。';
@@ -185,6 +214,7 @@ export class DesktopService {
   }
 
   private async disconnect() {
+    this.session?.bridge.push?.connection(false);
     const socket = this.socket;
     this.socket = undefined;
     this.status = 'offline';
@@ -220,14 +250,14 @@ export class DesktopService {
       unavailableProjects:session?.s.unavailableProjects??[],
       bound: bridge?.bound ?? false, pair: this.status === 'online' ? bridge?.pair : undefined,
       busy: this.isBusy(), saving: this.saving,
-      work: bridge?.work?.snapshot(), counts: this.counts, logs: this.logs, tray: this.prefs.minimizeToTray !== false,
+      work: bridge?.work?.snapshot(), push:bridge?.push?.status(), counts: this.counts, logs: this.logs, tray: this.prefs.minimizeToTray !== false,
     };
   }
   info() {
     let binary = '';
     try { const bin = findCodex(this.prefs.codexBin); binary = bin.prefix[0] ?? bin.executable; } catch { /* Kept editable. */ }
     return { draft: publicDraft(this.prefs, this.keys), confirmReset: this.cannotRead || this.lockedVault,
-      configDir, sampleDir, binary, program: join(appDir, 'QQ Codex.exe'),
+      configDir, sampleDir, binary, program: desktopProgram,
       node: process.version, webhookPath: WEBHOOK_PATH, state: this.state() };
   }
 
@@ -388,6 +418,7 @@ export class DesktopService {
       }
       case 'select': {
         const response = await this.needWork().choose(message(p.id, 128), !!p.fork, p.cwd===undefined?undefined:message(p.cwd,4096));
+        this.session?.bridge.push?.wake();
         this.log('已更新私聊会话', 'ok');
         return response;
       }

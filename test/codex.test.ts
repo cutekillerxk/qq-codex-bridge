@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync, realpathSync } from 
 import { tmpdir } from 'node:os';
 import { workspaceProfile } from '../src/permissions.ts';
 import { Codex, runTurn, runWorkspaceTurn, verifyContext } from '../src/codex.ts';
-import { childEnv, MissingBridgeProfile, rpcFailure, Rpc, type Transport } from '../src/rpc.ts';
+import { ActiveWriter, childEnv, MissingBridgeProfile, rpcFailure, Rpc, type Transport } from '../src/rpc.ts';
 import { projectDirectory, sampleDir, settingsFrom, seal, unlock, requireBot, appDir } from '../src/config.ts';
 import type { Task } from '../src/core.ts';
 
@@ -24,6 +24,68 @@ class Stub implements Transport {
   close() {}
 }
 const task = (): Task => ({ cwd: sampleDir, text: '原始请求', signal: AbortSignal.timeout(3000), sandbox: 'read-only' });
+
+test('只为同一 ID、已完成一轮且尚未发送的 resume 占用建立接续依据',async()=>{
+  const id='11111111-2222-3333-4444-555555555555';
+  for (const cause of ['resume','read','list','fork','unrelated','unfinished','noTurn']) {
+    const rpc=new Stub();
+    const seen:string[]=[];
+    rpc.request=async<T>(method:string,params:object)=>{
+      seen.push(method);
+      const who=cause==='unrelated'?'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee':id;
+      const conflict=()=>rpcFailure(-32600,'thread '+who+' already has an active writer');
+      if(method==='thread/read') {
+        if(cause==='read')throw conflict();
+        return {thread:{id,cwd:sampleDir,originator:'qq_codex_bridge'}} as T;
+      }
+      if(method==='thread/turns/list'){
+        if(cause==='list')throw conflict();
+        assert.deepEqual(params,{threadId:id,limit:1,itemsView:'notLoaded',sortDirection:'desc'});
+        return {data:cause==='noTurn'?[]:[{id:'finished',status:cause==='unfinished'?'interrupted':'completed'}]} as T;
+      }
+      assert.equal(method,cause==='fork'?'thread/fork':'thread/resume');
+      throw conflict();
+    };
+    const engine=new Codex();
+    Object.assign(engine,{connect:async()=>({rpc})});
+    await assert.rejects(engine.work({...task(),threadId:id,fork:cause==='fork'}),e=>{
+      assert.ok(e instanceof ActiveWriter);
+      assert.equal(e.resumeAfter,cause==='resume'?'finished':undefined);
+      return true;
+    });
+    assert.ok(!seen.includes('turn/start'));
+  }
+});
+
+test('受限历史仅查询配置项目，列表缺少来源时按 ID 核对副本，同名和缓存不作为凭据',async()=>{
+  const engine=new Codex({historyScope:'projects',projects:{示例:sampleDir}});
+  const base={name:'相同标题',originator:'qq_codex_bridge',cwd:sampleDir,updatedAt:1,forkedFromId:null};
+  const rows=[{...base,id:'original'},{...base,id:'copy'},{...base,id:'hidden',cwd:appDir}];
+  let missing=false;
+  const inspected:string[]=[];
+  const rpc={request:async(method:string,p:{threadId:string;includeTurns:boolean;cwd:string;currentAccountOnly:boolean;archived:boolean})=>{
+    if(method==='thread/list'){
+      assert.equal(p.cwd,sampleDir);
+      assert.ok(p.currentAccountOnly);assert.equal(p.archived,false);
+      return {data:rows};
+    }
+    assert.equal(method,'thread/read');
+    assert.equal(p.includeTurns,false);
+    inspected.push(p.threadId);
+    if (missing) throw Error('unavailable');
+    return {thread:{...base,id:p.threadId,forkedFromId:p.threadId==='copy'?'original':null}};
+  }};
+  Object.assign(engine,{indexRequest:(fn:(r:typeof rpc)=>unknown)=>fn(rpc)});
+  const items=await engine.library(sampleDir,true);
+  assert.deepEqual(items.map(x=>x.title),['相同标题','副本 · 相同标题']);
+  assert.equal(items[1].forkedFromId,'original');
+  assert.deepEqual(inspected.sort(),['copy','original']);
+  assert.equal((await engine.library(sampleDir,true,'copy'))[0].forkedFromId,'original');
+  missing=true;
+  assert.equal((await engine.library(sampleDir,true,'copy'))[0].forkedFromId,undefined);
+  assert.deepEqual(await engine.library(sampleDir,true,'hidden'),[]);
+  assert.equal(inspected.includes('hidden'),false);
+});
 
 test('处理早于 turn/start 返回的事件，只采用本轮最终回复，不外发工具输出与推理', { timeout: 3000 }, async () => {
   const rpc = new Stub();

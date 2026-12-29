@@ -158,6 +158,7 @@ async function sync() {
         else drawFoot();
       }
       else updateClock();
+      if (state.push?.state!==old.push?.state || state.push?.label!==old.push?.label) drawHeading();
       if ($('qqTargetHint')) $('qqTargetHint').hidden=!state.work?.needsSelection;
       // A QQ favorite change does not change the target or produce a job. Refresh
       // from the local catalog without replacing the editor or requesting details.

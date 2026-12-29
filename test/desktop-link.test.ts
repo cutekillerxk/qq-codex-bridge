@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleDir } from '../src/config.ts';
-import { deliverDesktop, NativeDesktopLink, type DesktopRequest, type DesktopHost } from '../src/desktop-link.ts';
+import { join } from 'node:path';
+import { appDir, sampleDir } from '../src/config.ts';
+import { deliverDesktop, NativeDesktopLink, workbenchProgram, type DesktopRequest, type DesktopHost } from '../src/desktop-link.ts';
 import { dialogue, userText } from '../src/history.ts';
 import { ActiveWriter, rpcFailure } from '../src/rpc.ts';
 import type { Task } from '../src/core.ts';
@@ -35,11 +36,28 @@ test('识别独占写入错误，但不对其他 -32600 错误宣称可接管',(
   for(const msg of ['thread '+threadId+' already has an active writer','thread-store conflict: thread '+threadId+' already has an active writer']){
     const err=rpcFailure(-32600,msg);
     assert.ok(err instanceof ActiveWriter);assert.doesNotMatch(err.message,new RegExp(threadId));
+    assert.equal(err.threadId,threadId);
+    assert.equal(err.resumeAfter,undefined);
   }
   assert.ok(!(rpcFailure(-32600,'unexpected error') instanceof ActiveWriter));
 });
 
 const small={pollMs:1,pickupMs:80};
+
+test('便携版重命名后只调用工作台目录中的启动器，旧版仍能找到默认名称',()=>{
+  assert.equal(workbenchProgram([]),join(appDir,'QQ Codex.exe'));
+  assert.equal(workbenchProgram(['--workbench-host','QQ Codex 测试.exe']),join(appDir,'QQ Codex 测试.exe'));
+  for(const name of ['..\\outside.exe','../x.exe','C:\\temp.exe','a.exe:alt.exe','app.cmd','file.exe" --other','', 'foo.exe\n']) {
+    assert.equal(workbenchProgram(['--workbench-host',name]),'');
+  }
+});
+test('接续时核对桌面端最后一轮，原会话已提前收到新消息则停止投递',async()=>{
+  const {memory,rpc}=service();
+  await assert.rejects(deliverDesktop(rpc,{...request,expectedLastTurn:'older'},small),/新进展.*未提交/);
+  assert.equal(memory.writes,0);
+  assert.equal(await deliverDesktop(rpc,{...request,expectedLastTurn:'previous'},small),'正确回复');
+  assert.equal(memory.writes,1);
+});
 const meta={id:threadId,cwd:sampleDir,status:{type:'notLoaded'}};
 type Submitted={threadId:string;input:{type:string;text:string}[];clientUserMessageId:string;id:string};
 

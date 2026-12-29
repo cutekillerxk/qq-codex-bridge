@@ -29,7 +29,7 @@ try {
     const names=['电台呼号与会话连续性验证','优化数据导出和错误提示','论文实验数据整理','给实验结果添加对照表格，再检查图例与说明文字的顺序','梳理接口调用日志','重构项目目录和单元测试','整理未完成事项','工作台图标和窗口布局','验证临时权限修复','设计结果汇总流程'];
     const rows=names.map((title,i)=>({id:'s'+i,title,updated:now-[12,50,123,410,590,1500,1800,3000,5550,17000][i]*60000,
       cwd:'D:\\demo\\'+i,project:['示例','数据面板','论文写作','实验报告'][i%4],chatOnly:i%4!==0,active:false}));
-    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.5',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
+    const state={status:'online',connected:true,bound:true,tray:true,version:'2.4.6',logs:[{type:'ok',time:now,text:'QQ 网关已连接'}],
       counts:{delivered:8,received:7,failures:0},
       work:{desktopAvailable:true,desktopState:'ready',viaDesktop:false,autoDesktop:false,project:'示例',cwd:rows[0].cwd,mode:'只读',selected:{id:'s0',title:names[0]},recent:[{id:12,state:'完成',at:now}]}};
     const draft={appId:'12340000',hasSecret:true,sandboxQQ:false,transport:'websocket',webhookPort:8787,
@@ -94,6 +94,10 @@ try {
     window.setDesktopAvailable=enabled=>{state.work.desktopAvailable=enabled;listener({data:{event:'change'}});};
     window.setWaiting=flag=>{state.work.needsSelection=flag;listener({data:{event:'change'}});};
     const existingWork=state.work;
+    window.pushState=(mode,label,sent=true)=>{
+      state.push=mode?{state:mode,label,lastAccepted:sent && mode==='ready'?Date.now():undefined}:undefined;
+      listener({data:{event:'change'}});
+    };
     window.projectsUnavailable=flag=>{
       state.work=flag?undefined:existingWork;
       state.unavailableProjects=flag?['示例']:[];
@@ -256,26 +260,38 @@ try {
   await nav('codex');
   await page.locator('#field-model').fill('demo-model');
   await page.locator('[data-key=autoDesktop]').check();
+  assert.equal(await page.locator('[data-key=pushReplies]').isChecked(),false);
+  await page.locator('[data-key=pushReplies]').check();
   await page.evaluate(()=>window.setDesktopAvailable(false));
   await page.getByText(/这台电脑暂时无法使用 Windows/).waitFor();
   assert.equal(await page.locator('#field-model').inputValue(),'demo-model');
   await page.evaluate(()=>window.setDesktopAvailable(true));
   await page.locator('#desktopPanel button[data-action=desktopLink]').waitFor();
   assert.ok(await page.locator('[data-key=autoDesktop]').isChecked());
+  assert.ok(await page.locator('[data-key=pushReplies]').isChecked());
   assert.equal(await page.locator('button[data-action=copyDesktopLaunch]').count(),0);
   await action('connectDesktop').click();
   await page.waitForFunction(()=>window.testCalls.some(x=>x.method==='connectDesktop'));
   assert.equal(await page.locator('#field-model').inputValue(),'demo-model');
   await action('save').click();
-  await page.waitForFunction(()=>window.testCalls.some(x=>x.method==='save'&&x.p.draft.projects.length===2&&x.p.draft.model==='demo-model'&&x.p.draft.autoDesktop===true));
+  await page.waitForFunction(()=>window.testCalls.some(x=>x.method==='save'&&x.p.draft.projects.length===2&&x.p.draft.model==='demo-model'&&x.p.draft.autoDesktop===true&&x.p.draft.pushReplies===true));
   await page.locator('button[data-action=save]:disabled').waitFor();
   await shot('desktop-connect');
   await nav('chats');
   await page.locator('#search').fill('');
+  assert.equal(await page.locator('#scopeHint').isVisible(),false);
+  await page.evaluate(()=>window.pushState('ready','只推送当前会话的新回复'));
+  await page.locator('#heading').getByText('推送中',{exact:true}).waitFor();
   await action('thread','s2').click();
   await page.locator('#heading').getByText('切换后用桌面权限').waitFor();
+  assert.equal(await page.locator('#heading').getByText('推送中',{exact:true}).count(),0);
   await action('select').click();
   await page.locator('#foot').getByText('由 Codex 桌面端处理 · 使用原权限',{exact:true}).waitFor();
+  await page.locator('#heading').getByText('推送中',{exact:true}).waitFor();
+  await page.evaluate(()=>window.pushState('paused','推送已暂停'));
+  await page.locator('#heading').getByText('推送已暂停',{exact:true}).waitFor();
+  await page.evaluate(()=>window.pushState());
+  await page.locator('#heading').getByText('推送已暂停',{exact:true}).waitFor({state:'detached'});
   // The desktop may append a reply while the editor owns focus. Preserve
   // the editor node and selection, as well as a reader's position further up.
   await page.locator('#input').fill('保留尚未提交的草稿');
@@ -610,9 +626,14 @@ try {
   await guideShot('first-projects',page.locator('#page'));
   await action('save').click();
   await page.locator('button[data-action=save]:disabled').waitFor();
-  await nav('codex');
+  await nav('qq');
+  await page.locator('#pairBox').getByRole('button',{name:'双向同步与自动推送'}).click();
+  await page.getByText('原会话双向同步与自动推送',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'连接与推送设置'}).click();
   assert.equal(await page.locator('[data-key=autoDesktop]').isChecked(),false);
   await page.locator('[data-key=autoDesktop]').check();
+  assert.equal(await page.locator('[data-key=pushReplies]').isChecked(),false);
+  await page.locator('[data-key=pushReplies]').check();
   await action('save').click();
   await page.locator('button[data-action=save]:disabled').waitFor();
   await nav('qq');
@@ -620,6 +641,14 @@ try {
   await nav('codex');
   await page.locator('#desktopPanel').getByText('已连接',{exact:true}).waitFor();
   await guideShot('first-desktop',page.locator('#desktopPanel .panel'));
+  await page.evaluate(()=>window.pushState('ready','只推送当前会话的新回复',false));
+  await page.locator('#pushNote').getByText('推送中 · 只推送当前会话的新回复').waitFor();
+  assert.ok(await page.locator('[data-key=pushReplies]').isChecked());
+  await guideShot('first-push',page.locator('.panel').filter({has:page.locator('#pushNote')}));
+  await nav('chats');
+  await page.locator('#scopeHint').getByText('仅显示已配置项目 · 示例、练习').waitFor();
+  await page.locator('#scopeHint').getByText('调整范围').click();
+  assert.equal(await page.locator('#field-historyScope').inputValue(),'projects');
   assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='test').map(c=>c.p.name)),['qq','qq']);
   assert.equal(await page.evaluate(()=>window.testCalls.filter(c=>c.method==='save' && c.p.draft.historyScope==='projects' &&
     c.p.draft.localHistory && c.p.draft.sandbox==='read-only' && c.p.draft.projects[1]?.name==='练习').length),2);

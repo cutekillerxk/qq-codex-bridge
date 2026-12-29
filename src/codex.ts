@@ -1,17 +1,17 @@
 import { rmdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { clean, PublicError, trimTo, type Engine, type Sandbox, type Settings, type Task, type ThreadInfo } from './core.ts';
-import { findCodex, InvalidParams, MissingBridgeProfile, Rpc, samePath, type Transport } from './rpc.ts';
+import { clean, PublicError, trimTo, type Engine, type ReplyTurn, type Sandbox, type Settings, type Task, type ThreadInfo } from './core.ts';
+import { ActiveWriter, findCodex, InvalidParams, MissingBridgeProfile, Rpc, samePath, type Transport } from './rpc.ts';
 import { workspaceProfile, type WorkspaceProfile } from './permissions.ts';
 import { sampleDir } from './config.ts';
-import { dialogue, displayTitle, type StoredTurn } from './history.ts';
+import { dialogue, displayTitle, listSize, type StoredTurn } from './history.ts';
 import type { Conversation } from './core.ts';
 import { NativeDesktopLink } from './desktop-link.ts';
 
 type Thread = { id: string; cwd: string; name?: string; preview?: string; status?: { type: string }; source?: unknown; originator?: string;
   updatedAt: number; createdAt?: number; model?: string; environments?: unknown[]; ephemeral?: boolean;
-  parentThreadId?: string; attachedToThreadId?: string };
+  parentThreadId?: string; attachedToThreadId?: string; forkedFromId?:string|null };
 type Item = { type: string; text?: string; phase?: string | null; status?: string; exitCode?: number;
   changes?: { path: string; kind?: { type: string } }[] };
 type Turn = { id: string; status: string; items?: Item[] };
@@ -176,6 +176,7 @@ export function runTurn(rpc: Transport, threadId: string, task: Task, isolated =
       if (done) return;
       if (!turn?.id) return finish(new PublicError('Codex 未返回任务编号。'));
       turnId = turn.id;
+      task.onQQOrigin?.(threadId,'turn',turnId);
       task.onSteer?.(async text => {
         if (done || signal.aborted) throw new PublicError('当前任务已结束。');
         await rpc.request('turn/steer', { threadId, expectedTurnId: turnId, input: input(text) });
@@ -233,7 +234,12 @@ export class Codex implements Engine {
   private settings: Pick<Settings, 'codexBin' | 'model'>;
   private mcpNames = new Map<string, Set<string>>();
 
-  constructor(settings: Pick<Settings, 'codexBin' | 'model'> = {}) { this.settings = settings; }
+  private readonly roots?:string[];
+  private readonly parents = new Map<string,string|null>();
+  constructor(settings: Pick<Settings, 'codexBin' | 'model'> & Partial<Pick<Settings,'projects'|'historyScope'>> = {}) {
+    this.settings = settings;
+    if (settings.historyScope==='projects') this.roots=Object.values(settings.projects??{});
+  }
 
   private async connect(cwd: string, isolated: boolean, signal?: AbortSignal, profile?: WorkspaceProfile) {
     const launch = findCodex(this.settings.codexBin);
@@ -319,7 +325,8 @@ export class Codex implements Engine {
   keepHistoryOpen(notify?:()=>void) {
     this.keepReader = true;
     if (notify) this.desktop = new NativeDesktopLink(
-      (method,params)=>this.indexRequest(r=>r.request(method,params,12_000),
+      (method,params)=>this.indexRequest(r=>r.request(method,
+        method==='thread/list' && this.roots ? {...params,cwd:this.roots[0]??[]} : params,12_000),
         method!=='thread/queue/add' && method!=='thread/queue/delete'),
       ()=>{this.catalog=undefined;notify();});
   }
@@ -329,6 +336,7 @@ export class Codex implements Engine {
     void this.reader?.then(r => r.close(), () => {});
     this.reader = undefined;
     this.catalog = undefined;
+    this.parents.clear();
   }
   private async indexRequest<T>(fn: (rpc: Transport) => Promise<T>, retryRead=true): Promise<T> {
     const start = () => this.connect(sampleDir, true).then(c => c.rpc);
@@ -355,7 +363,35 @@ export class Codex implements Engine {
     }
   }
 
-  private async fetchLibrary(cwd?: string, onlyId?: string) {
+  // The local list index can omit forkedFromId even for genuine copies. Only
+  // inspect metadata of authorized QQ rows, never use a matching title as proof.
+  private async withLineage(rows:ThreadInfo[], rpc:Transport, exact:boolean) {
+    const visible=rows.slice(0,listSize);
+    await Promise.all(visible.map(async t=>{
+      if (!t.bridgeSource || !t.cwd || (!exact && (t.forkedFromId || this.parents.has(t.id)))) return;
+      if (exact) this.parents.delete(t.id);
+      try {
+        const meta=await this.checkThread(rpc,t.cwd,t.id);
+        if (meta.originator==='qq_codex_bridge' && !meta.ephemeral && !meta.parentThreadId && !meta.attachedToThreadId &&
+            (meta.forkedFromId===null || typeof meta.forkedFromId==='string' && meta.forkedFromId)) {
+          this.parents.set(t.id,meta.forkedFromId || null);
+          t.forkedFromId=meta.forkedFromId;
+        }
+      } catch {
+        // A disappearing row must not block the list or authorize a jump.
+        if (exact) t.forkedFromId=undefined;
+      }
+    }));
+    for (const row of rows) {
+      if (!exact && row.forkedFromId===undefined) row.forkedFromId=this.parents.get(row.id);
+      if (row.forkedFromId && !row.title.startsWith('副本 · ')) row.title='副本 · '+row.title;
+    }
+    return rows;
+  }
+
+  private async fetchLibrary(cwd?: string|string[], onlyId?: string) {
+    if (Array.isArray(cwd) && !cwd.length) return [];
+    const roots=typeof cwd==='string' ? [cwd] : cwd;
     return this.indexRequest(async rpc => {
       const rows = new Map<string, ThreadInfo>();
       // CLI releases differ in how they index the desktop source. Use both interactive
@@ -365,7 +401,7 @@ export class Codex implements Engine {
         const seen = new Set<string>();
         do {
           const params = {
-            cwd, limit: 100, sortKey: 'updated_at', archived: false, currentAccountOnly: true,
+            cwd:roots?.length===1?roots[0]:roots, limit: 100, sortKey: 'updated_at', archived: false, currentAccountOnly: true,
             modelProviders: [], sourceKinds, cursor, useStateDbOnly: true,
           };
           type Page = { data: Thread[]; nextCursor?: string };
@@ -382,9 +418,10 @@ export class Codex implements Engine {
           for (const t of res.data) {
             if (onlyId && t.id!==onlyId) continue;
             if (!t.id || !t.cwd || !isAbsolute(t.cwd) || t.ephemeral || t.parentThreadId || t.attachedToThreadId ||
-                (cwd && !samePath(t.cwd, cwd)) || rows.has(t.id)) continue;
+                (roots && !roots.some(dir=>samePath(t.cwd,dir))) || rows.has(t.id)) continue;
             rows.set(t.id, {
-              id: t.id, cwd: t.cwd, title: displayTitle(t.name, t.preview),
+              id:t.id, cwd:t.cwd, forkedFromId:t.forkedFromId || undefined,
+              title:displayTitle(t.name,t.preview),
               // "vscode" is shared by the desktop, editor extensions and our own CLI.
               desktopSource: t.originator === 'Codex Desktop',
               bridgeSource: t.originator === 'qq_codex_bridge',
@@ -392,21 +429,21 @@ export class Codex implements Engine {
               active: t.status?.type === 'active', updated: t.updatedAt * 1000, model: t.model ?? undefined,
             });
           }
-          if (onlyId && rows.has(onlyId)) return [rows.get(onlyId)!];
+          if (onlyId && rows.has(onlyId)) return this.withLineage([rows.get(onlyId)!],rpc,true);
           cursor = res.nextCursor;
           if (!cursor || seen.has(cursor)) break;
           seen.add(cursor);
         } while (cursor);
       }
-      return [...rows.values()].sort((a, b) => b.updated - a.updated);
+      return this.withLineage([...rows.values()].sort((a,b)=>b.updated-a.updated),rpc,!!onlyId);
     });
   }
   async list(cwd: string) { return this.fetchLibrary(cwd); }
   async library(_cwd: string, refresh = false, onlyId?: string) {
     // Never authorize a send from the list cache or a lookup begun for another caller.
-    if (onlyId) return this.fetchLibrary(undefined,onlyId);
+    if (onlyId) return this.fetchLibrary(this.roots,onlyId);
     if (this.catalog && (this.catalog.pending || !refresh && Date.now()-this.catalog.at<20_000)) return this.catalog.rows;
-    const cache: NonNullable<typeof this.catalog> = this.catalog = { at: Date.now(), rows: this.fetchLibrary(), pending:true };
+    const cache: NonNullable<typeof this.catalog> = this.catalog = { at: Date.now(), rows: this.fetchLibrary(this.roots), pending:true };
     try { return await cache.rows; }
     catch (e) { if (cache === this.catalog) this.catalog = undefined; throw e; }
     finally { cache.pending=false; }
@@ -417,6 +454,40 @@ export class Codex implements Engine {
     return this.indexRequest(async rpc => {
       const meta=await this.checkThread(rpc,cwd,threadId);
       return Number.isSafeInteger(meta.updatedAt) ? meta.updatedAt*1000 : 0;
+    });
+  }
+
+  // Only inspect the selected thread. Authorize before reading even the turn
+  // headers. A stale index/page or an older CLI ignoring the ID must fail closed.
+  async replyTurns(cwd:string, threadId:string, full=0):Promise<ReplyTurn[]> {
+    const denied=()=>new PublicError('无法核对当前会话，请检查会话范围、项目和 Codex 登录。');
+    if (!threadId || this.roots && !this.roots.some(root=>samePath(cwd,root))) throw denied();
+    return this.indexRequest(async rpc=>{
+      const {data:rows}=await rpc.request<{data:Thread[]}>('thread/list',{
+        cwd,includedThreadIds:[threadId],limit:2,archived:false,currentAccountOnly:true,
+        modelProviders:[],sourceKinds:['cli','vscode','appServer','exec'],useStateDbOnly:true,
+      });
+      const row=rows?.[0];
+      if (rows?.length!==1 || row?.id!==threadId || !samePath(row.cwd,cwd) ||
+          row.ephemeral || row.parentThreadId || row.attachedToThreadId) throw denied();
+      if (full) {
+        const meta=await this.checkThread(rpc,cwd,threadId);
+        if (meta.ephemeral || meta.parentThreadId || meta.attachedToThreadId) throw denied();
+      }
+      const {data}=await rpc.request<{data:(StoredTurn & {id:string;completedAt?:number|null})[]}>(
+        'thread/turns/list',{threadId,limit:full?Math.min(full,16):16,sortDirection:'desc',
+          itemsView:full?'full':'notLoaded',deferImages:true});
+      if (!Array.isArray(data) || data.some(t=>!t.id) || new Set(data.map(t=>t.id)).size!==data.length) throw denied();
+      return data.map(t=>{
+        const head={id:t.id,status:t.status,completedAt:t.completedAt};
+        if (!full || t.status!=='completed') return head;
+        const items=t.items??[];
+        const clientIds=items.flatMap(i=>i.type==='userMessage' && i.clientId ? [i.clientId] : []);
+        const final=items.filter(i=>i.type==='agentMessage' && i.phase==='final_answer');
+        const last=items.at(-1);
+        const visible=final.length?final:last?.type==='agentMessage' && !last.phase?[last]:[];
+        return {...head,clientIds,answer:dialogue({...t,items:visible}).assistant};
+      });
     });
   }
   async detail(cwd: string, threadId: string, cursor?: string): Promise<Conversation> {
@@ -445,6 +516,7 @@ export class Codex implements Engine {
 
   private async open(rpc: Transport, task: Task, isolated: boolean, probe = false, profile?: WorkspaceProfile) {
     const { cwd, sandbox, threadId, fork } = task;
+    let resumeAfter:string|undefined;
     const params = {
       cwd, ...(profile ? { permissions: profile.id } : { sandbox }), approvalPolicy: 'never',
       ...(this.settings.model ? { model: this.settings.model } : {}),
@@ -455,15 +527,22 @@ export class Codex implements Engine {
     if (threadId) {
       const meta = await this.checkThread(rpc, cwd, threadId);
       if (!fork) {
-        const { data } = await rpc.request<{ data: Turn[] }>('thread/turns/list', { threadId, limit: 1, itemsView: 'notLoaded' });
+        const { data } = await rpc.request<{ data: Turn[] }>('thread/turns/list', { threadId, limit: 1, sortDirection:'desc', itemsView: 'notLoaded' });
         if (meta.status?.type === 'active' || data[0]?.status === 'inProgress') {
-          throw new PublicError('此会话仍有任务在运行。请等待结束，或选择 /分支 另开会话。');
+          throw new PublicError('原会话仍有任务在运行。本条未提交，等上一轮结束后再发。');
         }
+        if (data[0]?.status==='completed') resumeAfter=data[0].id;
       }
     }
     if (task.signal.aborted) throw cancelled();
     const c = threadId
       ? await rpc.request<Context>(fork ? 'thread/fork' : 'thread/resume', { ...params, threadId, excludeTurns: true })
+        .catch(error=>{
+          if (!fork && resumeAfter && error instanceof ActiveWriter && error.threadId===threadId) {
+            throw new ActiveWriter(threadId,resumeAfter);
+          }
+          throw error;
+        })
       : await rpc.request<Context>('thread/start', { ...params, ephemeral: isolated || probe });
     if (threadId && (fork ? c.thread.id === threadId : c.thread.id !== threadId)) {
       throw new PublicError('返回的会话与选择不符，已停止。');

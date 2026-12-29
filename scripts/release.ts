@@ -48,7 +48,7 @@ export function releaseNote(version:string, commit:string, sums:string) {
   const download = repo+'/releases/download/v'+version+'/';
   return [
     '# QQ Codex v'+version+' · Windows x64', '',
-    '在 QQ 机器人私聊中找到本机 Codex 历史会话，先看摘要，再回到原会话继续工作。','',
+    '手机和 Codex 桌面端接着同一条对话聊。开启推送后，桌面端的新答复会直接发到已绑定的 QQ 私聊。','',
     '**[下载 Windows x64 便携包]('+download+portable+')** · [校验清单]('+download+'SHA256SUMS.txt) · [项目源码包]('+download+source+')','',
     '[从零配好 QQ 机器人]('+docs+'docs/qq-bot-setup.md) · [从旧版升级]('+docs+'README.md#升级和本机数据) · [校验下载文件]('+docs+'docs/开发与验收.md#校验下载)','',
     '## 这次更新','',changesFor(version),'',
@@ -57,7 +57,8 @@ export function releaseNote(version:string, commit:string, sums:string) {
     '- **第 1、2 步**　电脑打开 [QQ 开放平台](https://q.qq.com/#/apps)，手机 QQ 扫码登录，创建机器人。已有机器人可以直接打开[机器人管理](https://q.qq.com/#/app/bot)。',
     '- **第 3、4 步**　在「设置 AI 服务」页底部点 **查看手动连接参数**，再往下滚。把 AppID 和 AppSecret 填进工作台。用同一个 QQ 从「机器人已成功创建」通知进入私聊。**不要把密钥发到 QQ。**',
     '- **第 5、6 步**　选择「WebSocket 长连接」和「常规入口」。点 **测试 QQ 凭据**，通过后点 **保存更改**。等到「QQ 已连接」，把「私聊绑定」里的整行指令发给自己的机器人，收到「绑定成功」后发「怎么用」。[用示例试聊两轮]('+docs+'docs/qq-bot-setup.md#试聊两轮)','',
-    '要接着电脑上的对话聊，可以按[桌面续聊图解]('+docs+'docs/配置与排错.md#桌面接续)开启历史和桌面接续。试试「查看历史会话」「看看第三个的摘要」「切换到第三个」。选中后直接提问。','',
+    '**试试原会话双向同步**　按[图文教程]('+docs+'docs/qq-bot-setup.md#双向同步与自动推送)开启历史和自动接续，发「查看历史会话」「切换到第三个」。核对摘要后发消息，电脑上打开同一条对话查看。','',
+    '**让桌面答复自动发到 QQ**　在「Codex → QQ 私聊推送」打开开关并保存。首次发「推送状态」。看到「推送中」后，在电脑同一条会话里提问，等 QQ 收到「Codex · 桌面新回复」。[推送说明和排错]('+docs+'docs/配置与排错.md#自动推送)','',
     '## 使用与升级','',
     '- 支持按关键词、日期和项目查找，收藏会话、回到上一个会话及查看本次结果。',
     '- 仅支持已绑定主人的文字私聊。电脑需保持运行和联网。长任务可以说「查看结果」。',

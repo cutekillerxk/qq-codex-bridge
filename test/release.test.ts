@@ -135,6 +135,9 @@ test('发行说明引用本版更新日志、固定标签下的教程和全部�
   const version=JSON.parse(read('package.json')).version as string;
   const {source,portable}=assetNames(version);
   const note=releaseNote(version,'a'.repeat(40),'test');
+  assert.match(note,/原会话双向同步/);
+  assert.match(note,/自动推送/);
+  assert.ok(note.includes('/blob/v'+version+'/docs/qq-bot-setup.md#双向同步与自动推送'));
   const changes=read('CHANGELOG.md').replaceAll('\r\n','\n').split(/^## /m)[1].trim();
   assert.ok(changes.startsWith(version+'\n'));
   assert.equal(note.split('## 这次更新\n\n')[1].split('\n\n## 首次使用')[0],changes.slice(version.length).trim());

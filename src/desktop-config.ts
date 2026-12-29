@@ -17,6 +17,7 @@ export function publicDraft(p: Preferences, keys: Secrets) {
     appId: p.appId ?? '', hasSecret: !!keys.secret,
     sandboxQQ: p.sandboxQQ ?? false, transport: p.transport ?? 'websocket', webhookPort: p.webhookPort ?? 8787,
     autoConnect: p.autoConnect ?? true, autoDesktop: p.autoDesktop ?? false, minimizeToTray: p.minimizeToTray ?? true,
+    pushReplies: p.pushReplies===true && p.localHistory===true && p.workEnabled!==false,
     workEnabled: p.workEnabled ?? true, projects, sandbox: p.sandbox ?? 'read-only',
     localHistory: p.localHistory ?? false, historyScope: p.historyScope ?? 'projects',
     timeoutMinutes: p.timeoutMinutes ?? 45, codexBin: p.codexBin ?? '', model: p.model ?? '',
@@ -68,6 +69,8 @@ export function parseDraft(raw: Draft, previous: Preferences, keys: Secrets): {
     appId, projects, sandboxQQ: flag(raw.sandboxQQ), transport: raw.transport, webhookPort: raw.webhookPort,
     workEnabled: flag(raw.workEnabled), sandbox: raw.sandbox, localHistory: flag(raw.localHistory), historyScope: raw.historyScope??'projects',
     autoConnect: flag(raw.autoConnect), autoDesktop: flag(raw.autoDesktop), minimizeToTray: flag(raw.minimizeToTray), timeoutMinutes: raw.timeoutMinutes,
+    pushReplies: flag(raw.pushReplies??false) && raw.workEnabled && raw.localHistory &&
+      previous.appId===appId && !!previous.sandboxQQ===raw.sandboxQQ,
     codexBin: text(raw.codexBin) || undefined, model: text(raw.model, 128) || undefined,
   };
   if (prefs.codexBin) findCodex(prefs.codexBin);

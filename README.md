@@ -2,11 +2,11 @@
 
 # <img src="docs/images/qq-codex.svg" width="27" height="27" alt=""> QQ Codex
 
-用手机 QQ 续聊 Codex 桌面会话
+手机提问，电脑接着聊。桌面端答完，QQ 自动收到新回复。
 
-**[↓ 下载 Windows x64 便携版 2.4.5](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.5/QQ-Codex-Bridge-2.4.5.zip)**
+**[↓ 下载 Windows x64 便携版 2.4.6](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6.zip)**
 
-[快速上手](#下载并打开工作台) · [配置机器人](docs/qq-bot-setup.md) · [桌面续聊](#桌面续聊)
+[配置 QQ 机器人](docs/qq-bot-setup.md) · [原会话双向同步](#桌面续聊) · [开启自动推送](#自动推送)
 
 ---
 
@@ -28,7 +28,7 @@
 
 准备一台能运行 Codex CLI 的 Windows 电脑和手机 QQ。电脑不用登录 QQ，也不用租服务器。
 
-[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.5/QQ-Codex-Bridge-2.4.5.zip)（未签名）→ [核对校验值](docs/开发与验收.md#校验下载) → 右键 **全部提取**。打开里面的 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`，点 **从零开始**。
+[下载便携包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6.zip)（未签名）→ [核对校验值](docs/开发与验收.md#校验下载) → 右键 **全部提取**。打开里面的 `QQ-Codex-Bridge` 文件夹，双击 `QQ Codex.exe`，点 **从零开始**。
 
 **[第一次用 QQ 机器人，跟着六步图解操作](docs/qq-bot-setup.md)** · [已有机器人，从第 3 步开始](docs/qq-bot-setup.md#3-获取凭据)
 
@@ -43,21 +43,32 @@
 
 ## 桌面续聊
 
-新安装的工作台默认只读。要续聊桌面会话，先打开这两项设置。
+**原会话双向同步。** 在 QQ 改完换书会时间，打开 Codex 桌面端的同一条对话，就能看到这轮改稿。电脑上继续改，手机也能接着上一轮问。
 
-- **项目与权限**　添加原项目文件夹，打开「允许查看历史会话」并保存。
-- **Codex**　打开「启动时自动连接，切换后直接续聊」，保存后确认「Codex 已连接」。
+1. **项目与权限**　打开「允许查看历史会话」。添加常用项目，或选「当前 Codex 账号的本地会话」查看全部本机历史。点「保存更改」。
+2. **Codex**　打开「启动时自动连接，切换后直接续聊」，保存后确认「Codex 已连接」。
+3. **QQ 私聊**　发 `查看历史会话`，再发 `切换到第二个`。核对摘要里的标题和权限，直接提问。桌面端已打开这条会话也可以接着聊。
 
-> **桌面续聊沿用原会话权限。** 即使工作台设为只读，桌面端也可能修改文件。
+> **桌面接续沿用原会话权限。** 即使工作台设为只读，桌面端也可能修改文件。标题有「副本」时，可发「回到原会话」切回来源会话，已有记录各自保留。
+
+## 自动推送
+
+在 **Codex → QQ 私聊推送** 打开「自动推送当前会话的新回复」并保存。首次在已绑定的私聊发 `推送状态`。工作台显示 **推送中** 后，桌面端答完，QQ 会收到 **Codex · 桌面新回复**。
+
+- **只跟随「QQ 当前」**。切换会话后跟着切换，预览其他会话不会改变目标。
+- **只发最终答复**。QQ 已回复的轮次不会再推一次。发 `暂停推送` 或 `恢复推送` 随时控制。
+- **默认关闭**。重启后自动恢复已开启的推送，不补发离线期间的记录。漏看的答复可以发 `查看结果` 回看。
 
 出门前，确认电脑联网，工作台和 Codex 桌面端都在运行。可以锁屏，别让电脑休眠。
 
-[设置图解](docs/配置与排错.md#桌面接续) · [双向测试](docs/配置与排错.md#验证双向接续) · [外出检查](docs/配置与排错.md#外出前检查)
+[设置图解](docs/qq-bot-setup.md#双向同步与自动推送) · [试一次双向同步](docs/配置与排错.md#验证双向接续) · [推送排错](docs/配置与排错.md#自动推送)
 
 ## 找回旧会话
 
 - `查看历史会话` 列出最近的对话，按编号切换。
 - `继续上次的论文修改` 按主题找。匹配多条时，先选编号，等机器人发来摘要再提要求。
+
+只看到示例会话时，点「调整范围」，添加实际使用的项目文件夹并保存。
 
 工作台里标着 **QQ 当前** 的就是手机上选中的会话。换书会从**周六下午三点**改到**周日下午两点**，两版邀请都在。
 
@@ -99,7 +110,7 @@
 
 等任务结束，**从系统托盘退出旧版**，将新版完整解压到新文件夹。沿用同一 Windows 用户、机器人和接入环境，配置与绑定会保留。数据默认放在 `%LOCALAPPDATA%\QQCodexBridge`。
 
-[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.5) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.5/QQ-Codex-Bridge-2.4.5-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.5/SHA256SUMS.txt)
+[版本说明](https://github.com/cutekillerxk/qq-codex-bridge/releases/tag/v2.4.6) · [源码包](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/QQ-Codex-Bridge-2.4.6-source.zip) · [校验清单](https://github.com/cutekillerxk/qq-codex-bridge/releases/download/v2.4.6/SHA256SUMS.txt)
 
 ---
 

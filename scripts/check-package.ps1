@@ -36,9 +36,9 @@ try {
                          'desktop/WebView2-LICENSE.txt','desktop/WebView2-NOTICE.txt','THIRD_PARTY_NOTICES.md',
                          'LICENSE','package.json','package-lock.json','README.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','docs/images/chats.png',
                          'docs/qq-bot-setup.md','docs/images/first-guide.png','docs/images/first-credentials.png','docs/images/qq-settings.svg','docs/images/first-connect.png', 'docs/images/first-pair.png', 'docs/images/first-practice.png','docs/images/first-projects.png','docs/images/first-desktop.png',
-                         'docs/images/qq-codex.svg','docs/images/qq-history.png','docs/images/qq-resume.png',
+                         'docs/images/first-push.png','docs/images/qq-codex.svg','docs/images/qq-history.png','docs/images/qq-resume.png',
                          'docs/images/onboarding.png','src/bridge.ts','src/qq.ts','src/work.ts','src/store.ts','src/rpc.ts',
-                         'src/project-target.ts','src/task-scheduler.ts')) {
+                         'src/project-target.ts','src/task-scheduler.ts','src/reply-push.ts')) {
         if (-not $names.Contains($name)) { throw "Missing portable component: $name" }
     }
     if (-not $zip.GetEntry('QQ-Codex-Bridge/LICENSE')) { throw 'Project license missing from release root' }

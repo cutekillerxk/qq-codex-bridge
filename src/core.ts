@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-export const VERSION = '2.4.5';
+export const VERSION = '2.4.6';
 
 export type Sandbox = 'read-only' | 'workspace-write';
 export type Settings = {
@@ -20,6 +20,7 @@ export type Settings = {
   historyScope: 'all' | 'projects';
   autoConnect: boolean;
   autoDesktop: boolean;
+  pushReplies?: boolean;
   minimizeToTray: boolean;
 };
 
@@ -37,19 +38,25 @@ export type Reply = ((text: string) => Promise<void>) & { failed?: () => boolean
 export type ThreadInfo = {
   id: string; title: string; updated: number; active: boolean; cwd?: string;
   created?: number; model?: string; preview?: string; project?: string; chatOnly?: boolean; desktopSource?: boolean;
-  bridgeSource?: boolean; autoResume?: boolean; favorite?: boolean;
+  bridgeSource?: boolean; forkedFromId?: string|null; autoResume?: boolean; favorite?: boolean;
 };
 export type Dialogue = { user: string; assistant: string; status: string; at: number };
 export type Conversation = { turns: Dialogue[]; next?: string; active: boolean };
+export type ReplyTurn = {
+  id:string; status:string; completedAt?:number|null; clientIds?:string[]; answer?:string;
+};
 export type Task = {
   cwd: string;
   sandbox: Sandbox;
   text: string;
   threadId?: string;
   fork?: boolean;
+  // Pin failover to the exact completed turn seen before thread/resume.
+  expectedLastTurn?: string;
   chatOnly?: boolean;
   signal: AbortSignal;
   onThread?: (id: string) => void;
+  onQQOrigin?: (thread:string, kind:'turn'|'client', id:string)=>void;
   onProgress?: (text: string, kind?: 'step' | 'comment') => void;
   onSteer?: (steer: (text: string) => Promise<void>) => void;
   onRecoveryIssue?: (message:string) => void;
@@ -61,6 +68,7 @@ export interface Engine {
   list(cwd: string): Promise<ThreadInfo[]>;
   library?(cwd: string, refresh?: boolean, onlyId?: string): Promise<ThreadInfo[]>;
   detail?(cwd: string, id: string, cursor?: string): Promise<Conversation>;
+  replyTurns?(cwd:string, id:string, full?:number): Promise<ReplyTurn[]>;
   peek(cwd: string, id: string): Promise<string>;
   repair?(cwd: string, id: string): Promise<boolean>;
 }

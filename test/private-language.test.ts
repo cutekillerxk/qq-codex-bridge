@@ -42,7 +42,7 @@ test('口语私聊识别完整的操作请求，包括礼貌表达、中英文�
   assert.deepEqual(spoken('看看第三个'),{name:'/详情',by:'position',arg:'3'});
   assert.deepEqual(spoken('找一下论文相关的会话'),{name:'/搜索',arg:'论文'});
   assert.deepEqual(spoken('帮我找一下上次关于论文的历史会话'),{name:'/搜索',arg:'论文'});
-  assert.deepEqual(spoken('帮我找一下星桥联调相关的会话'),{name:'/搜索',arg:'星桥联调'});
+  assert.deepEqual(spoken('帮我找一下灯塔练习相关的会话'),{name:'/搜索',arg:'灯塔练习'});
   assert.deepEqual(spoken('切换到第三个，不对，先别换'),{name:'/取消选择'});
   assert.deepEqual(spoken('算了',true),{name:'/取消选择'});
   assert.equal(spoken('算了'),undefined);

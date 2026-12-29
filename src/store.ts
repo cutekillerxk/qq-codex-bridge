@@ -91,7 +91,7 @@ export class Store {
 
   unbind() {
     this.transaction(()=>{
-      for (const key of ['owner','project','projectCwd','projectNeedsChoice']) this.drop(key);
+      for (const key of ['owner','project','projectCwd','projectNeedsChoice','pushAddress','pushPaused']) this.drop(key);
     });
   }
 
@@ -118,6 +118,14 @@ export class Store {
     this.cleanup(now);
     const key = digest(JSON.stringify([m.kind, m.group ?? m.sender, m.id]));
     return this.db.prepare('INSERT OR IGNORE INTO seen VALUES(?,?)').run(key, now).changes === 1;
+  }
+
+  // Reserve a completed turn before a one-shot proactive send, including
+  // when the process goes away between delivery and the HTTP response.
+  claimPush(owner:string, thread:string, turn:string, now=Date.now()) {
+    this.cleanup(now);
+    const key=digest(JSON.stringify(['desktop-reply',owner,thread,turn]));
+    return this.db.prepare('INSERT OR IGNORE INTO seen VALUES(?,?)').run(key,now).changes===1;
   }
 
   begin(scope: string, thread?: string): number {

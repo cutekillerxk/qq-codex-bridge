@@ -115,7 +115,12 @@ export function outline(t: ThreadInfo, content: Conversation) {
   const goal = withoutTitle(t.preview || (!content.next && first?.user) || '');
   const request = withoutTitle(latest?.user ?? '');
   const lines: string[] = [];
-  if (goal && goal.slice(0, 100) !== request.slice(0, 100)) lines.push('目标  ' + briefPrompt(goal, 70, true));
+  if (goal && goal.slice(0, 100) !== request.slice(0, 100)) {
+    // A short opening request is often already the title. The sentence left
+    // after removing it may be a constraint, not the purpose of the chat.
+    const constraint=/^(?:请|本次|这次|全程)?(?:不要|不得|禁止|不允许|切勿|别|不必|不需要|不能|勿|不(?:调用|修改|写入|访问|读取))/.test(goal);
+    lines.push((constraint?'限制  ':'目标  ') + briefPrompt(goal,70,true));
+  }
   const prev = turns.slice(1).map(r => withoutTitle(r.user)).find(text => text && text !== request && text !== goal);
   if (prev && !lines.length) lines.push('此前  ' + briefPrompt(prev, 70, true));
   if (request) lines.push('最近提问  ' + briefPrompt(request, 96));

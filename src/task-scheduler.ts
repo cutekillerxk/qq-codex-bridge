@@ -1,4 +1,4 @@
-import {duration,problem,trimTo,type Reply} from './core.ts';
+import {duration,problem,trimTo,type Reply,type Task} from './core.ts';
 import {type Job,type JobMeta,type Store} from './store.ts';
 import {UncertainSubmission} from './desktop-link.ts';
 
@@ -6,6 +6,7 @@ export type Current = {
   id:number; started:number; stage:string; progress?:string; controller:AbortController;
   activity:string[]; threadId?:string; outputThread?:string; desktop:boolean; accepting:boolean;
   steer?:(text:string)=>Promise<void>; reason?:string; meta:JobMeta;
+  qqOrigins?:Parameters<NonNullable<Task['onQQOrigin']>>[];
 };
 export type Next = {text:string; reply:Reply; acknowledged?:boolean};
 type Route = {scope:string; thread?:string; revision:number; desktop:boolean; intro:string};
@@ -14,6 +15,7 @@ type Actions = {
   perform:(task:Current,text:string)=>Promise<string>;
   redact:(text:string)=>string;
   format:(job:Job)=>string;
+  onQQOrigin?:Task['onQQOrigin'];
 };
 const states={running:'运行中',interrupted:'意外中断',completed:'完成',cancelled:'已请求停止',failed:'失败'};
 const outcomes={withdrawn:'已撤回',stopped:'已确认中止',waitingEnded:'已停止等待，桌面结果待核对',unknown:'结果待核对'};
@@ -58,7 +60,7 @@ export class TaskScheduler {
       : '超过本机任务时限，已请求停止。请检查已执行的修改。'),this.timeoutMs);
     const hint='\n可以问“现在进度怎么样”。长任务等不到回复时说“查看结果”。';
     const ack=acknowledged?undefined:setTimeout(()=>{
-      if (!task.reason) void reply('#'+task.id+' 正在执行 · '+intro+hint).catch(()=>{});
+      if (!task.reason) void reply('#'+task.id+' 正在执行 · '+(task.desktop?this.actions.target().intro:intro)+hint).catch(()=>{});
     },8000);
     const progress=setTimeout(()=>{
       if (!task.reason) void reply('#'+task.id+' 已运行 '+duration(Date.now()-task.started)+' · '+task.stage+
@@ -138,7 +140,14 @@ export class TaskScheduler {
         let rejected=false;
         try {await reply(summary);} catch {rejected=true;}
         if (reply.delivery) {
-          try {this.store.receipt(id,rejected?'failed':reply.delivery());}
+          const delivery=rejected?'failed':reply.delivery();
+          // The watcher is held by "active" until this decision is made.
+          // An expired response was never posted. Its completed desktop turn
+          // can still be pushed. Never resend an uncertain or rejected POST.
+          if (state==='completed' && delivery!=='expired') {
+            for (const origin of task.qqOrigins??[]) this.actions.onQQOrigin?.(...origin);
+          }
+          try {this.store.receipt(id,delivery);}
           catch {
             this.issue='#'+id+' 结果已保存，回传状态无法记录。已取消排队，请核对原会话。';
             return;

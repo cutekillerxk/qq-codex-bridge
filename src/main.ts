@@ -50,7 +50,7 @@ async function serve(s: Settings) {
   const bot = createQQ(s);
   const check = args.includes('--link-check') ? new LinkCheck(store) : undefined;
   const send = sender(bot, s.appId);
-  const bridge = new Bridge(s, store, codex, check?.observe(send) ?? send);
+  const bridge = new Bridge(s, store, codex, check?.observe(send) ?? send, console);
   const abort = new AbortController();
   const stop = () => { if (!abort.signal.aborted) abort.abort(); };
   const pair = () => {
@@ -107,7 +107,7 @@ async function local() {
   const s = settingsFrom({ projects: { 示例: sampleDir } }, {}, {});
   const store = new Store();
   const codex = new Codex(s);
-  const bridge = new Bridge(s,store,codex,async (_message,text) => {console.log(text);});
+  const bridge = new Bridge(s,store,codex,async (_message,text) => {console.log(text);},console);
   const dispatch = (text:string) => bridge.handle({ kind:'c2c', id:randomUUID(), sender:'demo-owner', time:Date.now(), text });
   console.log(banner,'本机真实 Codex 试聊。使用只读示例项目，不连接 QQ。真实模型请求会消耗额度。');
   await dispatch('/绑定 ' + bridge.issuePairCode());

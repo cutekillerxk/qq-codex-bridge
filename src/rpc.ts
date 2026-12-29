@@ -55,13 +55,21 @@ export class MissingBridgeProfile extends PublicError {
   constructor() { super('会话使用了旧版 QQ 临时权限，请私聊使用 /修复续聊。'); }
 }
 export class ActiveWriter extends PublicError {
-  constructor() { super('此会话由其他 Codex 客户端持有，桥接程序未能接手。请在原客户端继续，或待它释放会话后重试。'); }
+  readonly threadId?:string;
+  readonly resumeAfter?:string;
+  constructor(threadId?:string, resumeAfter?:string) {
+    super('其他客户端正在使用原会话。请先在 Codex 桌面端核对进度。');
+    this.threadId=threadId;
+    // Only the thread/resume call site can attest that no turn was sent.
+    this.resumeAfter=resumeAfter;
+  }
 }
 export class InvalidParams extends PublicError {}
 export function rpcFailure(code: number, message?: string) {
   if (code === -32602) return new InvalidParams('Codex 不支持这组参数，请检查 CLI 版本。');
-  if (code === -32600 && typeof message === 'string' &&
-      /\bthread\s+[a-f0-9-]+\s+already has an active writer\b/i.test(message)) return new ActiveWriter();
+  const writer=code===-32600 && typeof message==='string' &&
+    /\bthread\s+([a-f0-9-]+)\s+already has an active writer\b/i.exec(message);
+  if (writer) return new ActiveWriter(writer[1].toLowerCase());
   // Only a missing profile owned by this bridge is eligible for recovery.
   // Do not copy raw RPC diagnostics (which can contain private paths) to QQ.
   if (code === -32600 && typeof message === 'string' &&

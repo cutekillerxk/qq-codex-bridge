@@ -2,7 +2,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { clean, command, digest, problem, trimTo, type Engine, type Message, type Reply, type Send, type Settings } from './core.ts';
 import { Store } from './store.ts';
 import { Work } from './work.ts';
-import { quickHelp } from './private-language.ts';
+import { pushCommand, quickHelp } from './private-language.ts';
+import type { ReplyPush } from './reply-push.ts';
 
 const HELP = [
   'QQ × Codex · 仅限已绑定私聊',
@@ -11,6 +12,7 @@ const HELP = [
   '/详情 2 预览第 2 条，不切换。/返回 回到原列表。/更早 看更早的记录。',
   '/切换 2 获取摘要，接着直接发文字。/上下文 看当前摘要，/分支 2 从副本继续。',
   '开启自动连接后，切换到桌面会话可直接续聊，使用原权限和工具。/退出接续 恢复工作台权限。',
+  '工作台「Codex → QQ 私聊推送」可自动发送当前会话的新回复。说“推送状态”“暂停推送”“恢复推送”管理。',
   '/状态 查进度，/补充 内容 调整当前任务，/停止 请求停止并清空队列。桌面接续时只停止等待。',
   '/动态 看最近操作，/动态 12 看任务步骤。',
   '/排队 内容 追加下一轮，/队列 查看，/清队列 取消排队。',
@@ -46,17 +48,20 @@ export class Bridge {
   private store: Store;
   private settings: Settings;
   private send: Send;
+  private log?: Pick<Console,'log'|'warn'|'error'>;
   readonly work?: Work;
+  push?:ReplyPush;
   private pairing?: { value: string; expires: number };
   private rate = new RateLimit();
   private closing = false;
   private pending = new Set<Promise<void>>();
 
-  constructor(settings: Settings, store: Store, engine: Engine, send: Send) {
+  constructor(settings: Settings, store: Store, engine: Engine, send: Send, log?: Pick<Console,'log'|'warn'|'error'>) {
     this.store = store;
     this.settings = settings;
     if (settings.workEnabled) this.work = new Work(settings, store, engine);
     this.send = send;
+    this.log = log;
   }
   get bound() { return !!this.store.get<string>('owner'); }
   private get pausedHint() {
@@ -85,7 +90,7 @@ export class Bridge {
         if (this.closing) { failed=true; delivery='unknown'; return; }
         if (Date.now() - m.time >= 59 * 60_000) { failed=true; delivery='expired'; return; }
         try { await this.send(m, safe || '（无文字）', seq); delivery='accepted'; }
-        catch (error) { failed=true; delivery='failed'; console.warn(problem(error, 'QQ 回复未送达，工作结果可用 /结果 取回。')); }
+        catch (error) { failed=true; delivery='failed'; this.log?.warn(problem(error, 'QQ 回复未送达，工作结果可用 /结果 取回。')); }
       });
       return chain;
     };
@@ -101,7 +106,7 @@ export class Bridge {
     if (m.kind !== 'c2c' || m.group != null) return Promise.resolve();
     const reply = this.replyTo(m);
     const done = this.route(m, reply).catch(async error => {
-      console.error(problem(error, '消息处理失败，已隐藏内部错误详情。'));
+      this.log?.error(problem(error, '消息处理失败，已隐藏内部错误详情。'));
       await reply(problem(error));
     });
     this.pending.add(done);
@@ -126,7 +131,7 @@ export class Bridge {
       }
       this.store.put('owner', user);
       this.pairing = undefined;
-      console.log('主人私聊已绑定。');
+      this.log?.log('主人私聊已绑定。');
       if (!this.work) return reply('绑定成功。'+this.pausedHint);
       return reply(this.settings.localHistory
         ? '绑定成功。直接说“查看历史会话”，或告诉我你想做什么。说“怎么用”看例子。'
@@ -135,6 +140,17 @@ export class Bridge {
     if (user !== owner || !this.store.accept(m)) return;
     if (!raw) return reply('目前仅支持文字。');
     if (raw.length > 8000) return reply('这条消息过长，请拆成更短的文字。');
+    const control=pushCommand(raw);
+    this.push?.ownerMessage(m,control);
+    if (control) {
+      if (!this.push) return reply('工作台尚未开启推送。请先开启会话历史，再到电脑的「Codex」页打开“自动推送当前会话的新回复”并保存。');
+      const status=this.push.status();
+      const text=status.state==='paused'?'已暂停桌面推送。说“恢复推送”可重新开启。':
+        (status.state==='starting'?'已开启桌面推送，正在核对当前会话。':
+          '桌面推送 · '+status.label.replace(/[。！]$/u,'')+'。')+
+        '\n只跟随“QQ 当前”，预览不会切换。说“暂停推送”可暂停。';
+      return reply(text+(status.storageIssue?'\n收件地址未能加密保存，重启后请再发一次“推送状态”。':''));
+    }
     if (name==='帮助' && !arg) return reply(this.work ? quickHelp(this.settings.localHistory) : this.pausedHint);
     switch (name) {
       case '/帮助': case '/help': return reply(HELP);
@@ -146,6 +162,7 @@ export class Bridge {
 
   async close() {
     this.closing = true;
+    this.push?.close();
     this.work?.close();
     await Promise.allSettled(this.pending);
   }

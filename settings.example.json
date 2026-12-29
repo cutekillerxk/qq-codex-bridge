@@ -13,6 +13,7 @@
   "historyScope": "projects",
   "autoConnect": true,
   "autoDesktop": false,
+  "pushReplies": false,
   "minimizeToTray": true,
   "timeoutMinutes": 45
 }

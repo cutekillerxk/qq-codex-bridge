@@ -5,9 +5,9 @@ export type HistoryPeriod = '今天'|'昨天'|'前天'|'本周'|'最近7天';
 // Only the bound owner's private chat uses this local classifier.
 export type Spoken = {
   name: '/历史'|'/搜索'|'/切换'|'/详情'|'/上下文'|'/下一页'|'/上一页'|'/返回'|'/更早'|
-        '/进度'|'/新建'|'/结果'|'/动态'|'/口语帮助'|'/取消选择'|'/收藏'|'/取消收藏';
+        '/进度'|'/新建'|'/结果'|'/动态'|'/口语帮助'|'/取消选择'|'/收藏'|'/取消收藏'|'/用副本继续';
   arg?: string;
-  by?: 'number'|'position'|'topic'|'preview'|'last'|'previous';
+  by?: 'number'|'position'|'topic'|'preview'|'last'|'previous'|'original';
   period?: HistoryPeriod;
   favorites?: boolean;
   project?: string;
@@ -30,10 +30,20 @@ const historyHelp = [
   '连着说　“继续上次的论文修改，先检查摘要”',
   '常用会话　“收藏当前会话”“查看收藏”“取消收藏当前会话”',
   '问进展　“上次聊到哪了”“现在进度怎么样”“查看结果”',
+  '桌面新回复　“推送状态”“暂停推送”“恢复推送”',
   '从头聊　“新建一个会话”',
 ].join('\n');
 
 export const quickHelp = (history: boolean) => history ? historyHelp : chatHelp;
+
+// Only a complete request controls delivery. A question that happens to
+// mention a setting, or a quoted example in a task, goes to Codex as usual.
+export function pushCommand(raw:string) {
+  const phrase=raw.trim().replace(/[。！!？?]$/u,'');
+  if (/^(?:暂停|停止|关闭)(?:自动|桌面|回复)?推送$/.test(phrase)) return 'pause';
+  if (/^(?:开启|开始|打开|恢复)(?:自动|桌面|回复)?推送$/.test(phrase)) return 'resume';
+  if (/^(?:查看)?(?:自动|桌面|回复)?推送状态$/.test(phrase)) return 'status';
+}
 
 const digit='零一二三四五六七八九';
 function ordinal(raw:string) {
@@ -89,6 +99,7 @@ function selection(text:string):Spoken|undefined {
 }
 
 function control(text:string,choosing:boolean):Spoken|undefined {
+  if (/^(?:回到|切回|返回|切换到|切到)(?:原|原来的|原始)(?:会话|对话)$/.test(text)) return {name:'/切换',by:'original'};
   if (/^(?:取消选择|取消切换|留在当前会话|不切换了)$/.test(text) ||
       choosing && /^(?:取消|不换了|算了|先不换了)$/.test(text)) return {name:'/取消选择'};
   const pick=selection(text);
@@ -153,6 +164,7 @@ function control(text:string,choosing:boolean):Spoken|undefined {
 /** Match only a whole short utterance. A follow-up is kept verbatim and is
  * eligible for sending only after the exact destination has been committed. */
 export function spoken(raw:string,choosing=false):Spoken|undefined {
+  if (/^用副本继续[。！!]?$/u.test(raw.trim())) return {name:'/用副本继续'};
   if (!raw || /^[\/／]/.test(raw) || raw.length>8000) return;
   const sep=raw.search(/[，,。；;\n]/);
   const head=sep<0?raw:raw.slice(0,sep);

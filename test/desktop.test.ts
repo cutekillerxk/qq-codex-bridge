@@ -39,6 +39,12 @@ test('表单校验拒绝重复项目、覆盖程序目录及非法端口，暂�
   assert.equal(parse({autoDesktop:true,workEnabled:false,projects:[]}).settings.autoDesktop,false);
   assert.equal(parse({autoDesktop:true,localHistory:false}).settings.autoDesktop,false);
   assert.equal(parse({autoDesktop:true}).settings.autoDesktop,true);
+  assert.equal(parse({}).settings.pushReplies,false);
+  assert.equal(parse({pushReplies:true}).settings.pushReplies,true);
+  assert.equal(parse({pushReplies:true,localHistory:false}).settings.pushReplies,false);
+  assert.equal(parse({pushReplies:true,workEnabled:false}).settings.pushReplies,false);
+  assert.equal(parse({pushReplies:true,appId:'2000001',secret:'new-bot-secret'}).settings.pushReplies,false);
+  assert.equal(parse({pushReplies:true,sandboxQQ:true}).settings.pushReplies,false);
   assert.equal(parse({}).settings.autoDesktop,false);
   assert.equal(parse({historyScope:'projects',minimizeToTray:false}).settings.minimizeToTray,false);
 });
